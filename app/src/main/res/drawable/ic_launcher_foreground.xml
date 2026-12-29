@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Rounded glowing frame representing a phone wallpaper canvas -->
+    <path
+        android:fillColor="#231D3D"
+        android:pathData="M36,24L72,24C78.6,24 84,29.4 84,36L84,72C84,78.6 78.6,84 72,84L36,84C29.4,84 24,78.6 24,72L24,36C24,29.4 29.4,24 36,24Z"
+        android:strokeWidth="2.5"
+        android:strokeColor="#C8B6FF" />
+
+    <!-- Horizon sun/orb accent -->
+    <path
+        android:fillColor="#7EE8FA"
+        android:pathData="M67,41m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0" />
+
+    <!-- Layered expressive mountain silhouette (A-inspired peak for AriWall) -->
+    <path
+        android:pathData="M29,73L49,42L60,57L68,48L80,73Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="78"
+                android:endY="75"
+                android:startX="46"
+                android:startY="40"
+                android:type="linear">
+                <item android:color="#C8B6FF" android:offset="0.0" />
+                <item android:color="#9C84F2" android:offset="0.55" />
+                <item android:color="#7EE8FA" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Foreground highlight peak -->
+    <path
+        android:fillColor="#47338E"
+        android:fillAlpha="0.55"
+        android:pathData="M50,73L68,48L80,73Z" />
+</vector>
