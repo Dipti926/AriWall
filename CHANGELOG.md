@@ -5,43 +5,39 @@ All notable changes to **AriWall** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-29
+
+### Added
+- **Common Release Keystore (Seamless In-Place Upgrades)**
+  - Generated a permanent PKCS12 release keystore (`CN=AriWall, OU=Personal, O=Dipti926, L=India, C=IN`, valid until May 2054, SHA-256 `6B:56:4C:C5:AE:B4:0B:DF:F4:57:85:F1:BC:F9:C7:C6:E0:AA:F6:28:26:A6:4A:A7:FC:BD:03:F2:D4:A3:8B:63`).
+  - Configured GitHub Actions Repository Secrets (`ARIWALL_KEYSTORE_BASE64`, `ARIWALL_KEYSTORE_PASSWORD`, `ARIWALL_KEY_ALIAS`, `ARIWALL_KEY_PASSWORD`) so every future GitHub Release APK is signed identically without committing secrets to the repository.
+  - Updated `app/build.gradle.kts` to support signing via `ARIWALL_KEYSTORE_PATH`, `ARIWALL_KEYSTORE_BASE64`, or local git-ignored `keystore.properties`, and fail CI release builds cleanly if signing credentials are missing.
+  - Added certificate fingerprint verification and temp keystore cleanup in `.github/workflows/release.yml`, plus tracked `keystore.properties.example`.
+- **Foreground-Only Periodic Wallpaper Auto-Sync**
+  - Added `ForegroundAutoSyncController` launched inside `MainActivity`'s `repeatOnLifecycle(Lifecycle.State.STARTED)` so AriWall periodically checks enabled albums for newly added wallpapers **only while open in the foreground** and immediately cancels when moved to the background (`ON_STOP`).
+  - Added `getOldestEnabledAlbumSyncTimeMs()` and `syncIfDue()` returning `AutoSyncOutcome` (with newly added wallpaper delta count) in `AlbumScraperRepository`.
+  - Added **Foreground Auto-Sync** interval selector card in **Settings** (`Off` | `5m` | `15m` default | `30m` | `60m`) persisted in DataStore.
+  - Added non-intrusive Snackbar notification on the **Explore** screen whenever auto-sync discovers new wallpapers (`"Synced • X new wallpaper(s) added"`).
+  - Includes clean offline backoff so failed checks wait the full configured interval instead of spinning.
+  - Added `ForegroundAutoSyncControllerTest` verifying immediate initial check, periodic interval execution, instant `ON_STOP` cancellation, `Off` mode, and offline backoff.
+
+### Important Upgrade Note
+- Versions `<= v1.2.0` were signed with an ephemeral Android debug key. Please uninstall `v1.2.0` (or earlier) once before installing **`v1.3.0`**. Every future version (`>= v1.3.0`) will install directly over `v1.3.0` preserving all Favorites and settings.
+
 ## [1.2.0] - 2026-12-29
 
 ### Added
-- **3rd Google Photos Album Source & In-App Source Switcher**
-  - Integrated third shared album **Wallpaper Zone** (`https://photos.app.goo.gl/1rM89NyrsVxUTjCv2` — 300 items including portrait, widescreen/landscape, and square wallpapers) alongside **Visual Vibes** and **D O M Â** (~900 unique wallpapers total).
-  - Added compact pill-shaped **Source Switcher** dropdown (`All Sources` + individual editable album names with counts) on **Explore**, **Categories**, and **Category Detail**.
-  - Persisted last selected source album ID in DataStore so the preference survives app relaunches and stays synchronized across screens.
-  - Room **`MIGRATION_2_3`** seeds Album 3 automatically on upgrade from `v1.1.0` while preserving existing Favorites and analyzed darkness scores.
-- **Categories View & Smart On-Device Categorization**
-  - Added dedicated **Categories** tab in the 4-tab floating bottom navigation pill (**Explore** | **Categories** | **Favorites** | **Settings**).
-  - Designed large `28dp` rounded visual category cards with representative preview thumbnails, count badges, and an expressive hero card layout.
-  - Implemented `WallpaperCategorizer` locally on-device classifying wallpapers into **AMOLED & Dark**, **4K & Ultra HD**, **Minimal & Abstract**, **Nature & Landscapes**, **Architecture & Urban**, **Space & Sci-Fi**, **Portrait**, **Widescreen & Landscape**, and **General Collection** fallback.
-  - Added `CategoryDetailScreen` displaying filtered 2-column staggered grids with Source Switcher, keyword search, resolution filter chips, and newest-first sorting.
-- **Material 3 Expressive UI Polish**
-  - Added **True OLED Dark Mode** (`#000000` pure black default, toggleable to `#0C0C0F` Obsidian charcoal in Settings → Appearance) alongside Dynamic Color (Material You).
-  - Upgraded `ExpressiveTopBar` with a quick expandable Search icon toggle and smooth animated `ExpressiveSearchBar` reveal.
-  - Refined 4-tab `FloatingNavPill` spacing for crisp active-indicator capsule rendering on compact screens.
-- **Battery-Friendly Optimizations**
-  - Replaced unconditional launch syncing with 24-hour `syncIfStale()` throttling (network sync runs only on manual refresh, HTTP `403`/`404` expiry, unsynced/empty albums, or cached data >= 24h old).
-  - Enabled GPU-backed hardware bitmaps (`allowHardware(true)`) on Coil's `thumbnailImageLoader` and disabled crossfade/shimmer overhead during fast grid scrolling (`gridState.isScrollInProgress`).
-  - Added throttled `ThumbnailPaletteAnalyzer` (`Dispatchers.Default`, `Semaphore(2)`) reading tiny `24×24` software bitmaps strictly from already-cached disk thumbnails (zero re-downloads) and cancelling pending work on `Activity.onStop()`.
-  - Removed full-screen gradient overdraw when True OLED Dark Mode is active.
+- Integrated 3rd Google Photos album (**Wallpaper Zone**), persistent **Source Switcher** pill, Room `MIGRATION_2_3`, **Categories** view with on-device `WallpaperCategorizer`, **True OLED Dark Mode** (`#000000` default), 4-tab floating navigation pill, 24h `syncIfStale()` throttling, GPU hardware bitmaps, fast-scroll throttling, and throttled disk-cache-only `ThumbnailPaletteAnalyzer`.
 
 ### Fixed
-- Resolved the last remaining Kotlin compiler warning (`Icons.Rounded.Sort` -> `Icons.AutoMirrored.Rounded.Sort` in `ExpressiveTopBar`), achieving zero Kotlin warnings across debug, release, and test builds.
+- Resolved final `Icons.Rounded.Sort` deprecation warning (`Icons.AutoMirrored.Rounded.Sort`).
 
 ## [1.1.0] - 2026-12-29
 
 ### Added
-- Integrated second shared Google Photos album (**D O M Â**), concurrent multi-album sync with partial-failure isolation, cross-album `baseUrl` deduplication, and Room `MIGRATION_1_2`.
-- Added debounced Keyword & Resolution Search, Album & Resolution filter chips, translucent resolution micro-badges on cards, newest-first sort toggle, and Settings **Albums Manager**.
-- Redesigned Adaptive + Monochrome stylized **"A"** mountain launcher icon fixing blank clipped square rendering on Android 13+ themed icon launchers.
-
-### Fixed
-- Replaced deprecated `TopAppBarDefaults.largeTopAppBarColors` with `topAppBarColors`.
+- Integrated second shared Google Photos album (**D O M Â**), concurrent multi-album sync with partial-failure isolation, cross-album `baseUrl` deduplication, Room `MIGRATION_1_2`, debounced Keyword & Resolution Search, Album & Resolution filter chips, Settings **Albums Manager**, and redesigned Adaptive + Monochrome stylized **"A"** mountain launcher icon.
 
 ## [1.0.0] - 2026-12-29
 
 ### Added
-- Initial release of AriWall with Google Photos shared album scraping, Room caching, DataStore preferences, Material 3 Expressive dark-first UI, staggered grid with pull-to-refresh, Favorites, fullscreen zoomable preview, OOM-safe WallpaperManager apply (Home/Lock/Both), raw `=s0` MediaStore downloads (`Pictures/AlbumWalls`), `FileProvider` sharing, and Settings cache management.
+- Initial release of AriWall with Google Photos shared album scraping, Room caching, DataStore preferences, Material 3 Expressive UI, staggered grid with pull-to-refresh, Favorites, fullscreen zoomable preview, OOM-safe WallpaperManager apply, raw `=s0` MediaStore downloads (`Pictures/AlbumWalls`), `FileProvider` sharing, and Settings cache management.

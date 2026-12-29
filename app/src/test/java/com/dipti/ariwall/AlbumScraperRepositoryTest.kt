@@ -175,12 +175,16 @@ class AlbumScraperRepositoryTest {
         }
 
         // Fresh (0ms elapsed): should skip network
-        assertFalse(repository.syncIfStale(WallpaperRepository.DEFAULT_STALE_INTERVAL_MS))
+        assertEquals(fakeClockMs, repository.getOldestEnabledAlbumSyncTimeMs())
+        val freshOutcome = repository.syncIfDue(WallpaperRepository.DEFAULT_STALE_INTERVAL_MS)
+        assertFalse(freshOutcome.didSync)
         assertEquals(0, hits.get())
 
-        // Advance clock by 25 hours: should sync
+        // Advance clock by 25 hours: should sync and report 1 newly added wallpaper
         fakeClockMs += 25L * 60L * 60L * 1000L
-        assertTrue(repository.syncIfStale(WallpaperRepository.DEFAULT_STALE_INTERVAL_MS))
+        val dueOutcome = repository.syncIfDue(WallpaperRepository.DEFAULT_STALE_INTERVAL_MS)
+        assertTrue(dueOutcome.didSync)
+        assertEquals(1, dueOutcome.newWallpapersCount)
         assertEquals(1, hits.get())
     }
 
