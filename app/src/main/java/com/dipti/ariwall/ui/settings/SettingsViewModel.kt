@@ -21,6 +21,7 @@ data class SettingsUiState(
     val albums: List<WallpaperAlbum> = emptyList(),
     val dynamicColorEnabled: Boolean = false,
     val trueOledDarkEnabled: Boolean = true,
+    val foregroundSyncIntervalMinutes: Int = UserSettings.DEFAULT_FOREGROUND_SYNC_MINUTES,
     val lastSyncedAtMs: Long? = null,
     val totalWallpapers: Int = 0,
     val galleryFolderName: String = UserSettings.DEFAULT_GALLERY_FOLDER,
@@ -60,6 +61,7 @@ class SettingsViewModel(
                         albums = albums,
                         dynamicColorEnabled = settings.dynamicColorEnabled,
                         trueOledDarkEnabled = settings.trueOledDarkEnabled,
+                        foregroundSyncIntervalMinutes = settings.foregroundSyncIntervalMinutes,
                         lastSyncedAtMs = settings.lastSyncedAtMs,
                         totalWallpapers = enabledCount,
                         galleryFolderName = settings.galleryFolderName,
@@ -207,6 +209,12 @@ class SettingsViewModel(
     fun toggleTrueOledDark(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.updateTrueOledDarkEnabled(enabled)
+        }
+    }
+
+    fun setForegroundSyncInterval(minutes: Int) {
+        viewModelScope.launch {
+            preferencesRepository.updateForegroundSyncIntervalMinutes(minutes)
         }
     }
 

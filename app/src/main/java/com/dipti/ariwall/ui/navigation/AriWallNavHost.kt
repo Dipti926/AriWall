@@ -97,6 +97,7 @@ fun AriWallNavHost(
                         factory = HomeViewModel.Factory(
                             wallpaperRepository = container.wallpaperRepository,
                             preferencesRepository = container.userPreferencesRepository,
+                            foregroundAutoSyncController = container.foregroundAutoSyncController,
                             getWallpapersUseCase = container.getWallpapersUseCase,
                             syncAlbumUseCase = container.syncAlbumUseCase,
                             toggleFavoriteUseCase = container.toggleFavoriteUseCase,
@@ -106,6 +107,7 @@ fun AriWallNavHost(
 
                     HomeScreen(
                         uiState = uiState,
+                        autoSyncEvents = container.foregroundAutoSyncController.events,
                         thumbnailImageLoader = container.imageLoaderFactory.thumbnailImageLoader,
                         onSearchQueryChange = vm::onSearchQueryChange,
                         onToggleSearchExpanded = vm::toggleSearchExpanded,
@@ -248,6 +250,7 @@ fun AriWallNavHost(
                         onAddAlbum = vm::addAlbum,
                         onEditAlbum = vm::editAlbum,
                         onRemoveAlbum = vm::removeAlbum,
+                        onForegroundSyncIntervalChange = vm::setForegroundSyncInterval,
                         onToggleDynamicColor = vm::toggleDynamicColor,
                         onToggleTrueOledDark = vm::toggleTrueOledDark,
                         onClearCacheClick = vm::clearCache,

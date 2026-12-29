@@ -41,11 +41,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +59,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
+import com.dipti.ariwall.data.sync.ForegroundSyncEvent
 import com.dipti.ariwall.domain.model.ResolutionFilter
 import com.dipti.ariwall.domain.model.Wallpaper
 import com.dipti.ariwall.ui.components.AlbumFilterRow
@@ -63,11 +69,13 @@ import com.dipti.ariwall.ui.components.ResolutionFilterRow
 import com.dipti.ariwall.ui.components.ShimmerPlaceholder
 import com.dipti.ariwall.ui.components.SourceSwitcherPill
 import com.dipti.ariwall.ui.components.WallpaperCard
+import kotlinx.coroutines.flow.SharedFlow
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun HomeScreen(
     uiState: HomeUiState,
+    autoSyncEvents: SharedFlow<ForegroundSyncEvent>,
     thumbnailImageLoader: ImageLoader,
     onSearchQueryChange: (String) -> Unit,
     onToggleSearchExpanded: () -> Unit,
@@ -87,6 +95,21 @@ fun HomeScreen(
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val gridState = rememberLazyStaggeredGridState()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(autoSyncEvents) {
+        autoSyncEvents.collect { event ->
+            when (event) {
+                is ForegroundSyncEvent.NewWallpapersFound -> {
+                    val noun = if (event.count == 1) "wallpaper" else "wallpapers"
+                    snackbarHostState.showSnackbar(
+                        message = "Synced • ${event.count} new $noun added",
+                        duration = SnackbarDuration.Short,
+                    )
+                }
+            }
+        }
+    }
 
     val countBadge = when {
         uiState.totalCount == 0 -> null
@@ -99,6 +122,12 @@ fun HomeScreen(
             .fillMaxSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = Color.Transparent,
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = 92.dp),
+            )
+        },
         topBar = {
             ExpressiveTopBar(
                 title = "AriWall",

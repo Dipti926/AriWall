@@ -3,6 +3,7 @@ package com.dipti.ariwall.ui.settings
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -59,6 +62,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dipti.ariwall.BuildConfig
+import com.dipti.ariwall.domain.model.UserSettings
 import com.dipti.ariwall.domain.model.WallpaperAlbum
 import com.dipti.ariwall.ui.components.ExpressiveTopBar
 import java.text.SimpleDateFormat
@@ -74,6 +78,7 @@ fun SettingsScreen(
     onAddAlbum: (String, String) -> Unit,
     onEditAlbum: (String, String, String) -> Unit,
     onRemoveAlbum: (String) -> Unit,
+    onForegroundSyncIntervalChange: (Int) -> Unit,
     onToggleDynamicColor: (Boolean) -> Unit,
     onToggleTrueOledDark: (Boolean) -> Unit,
     onClearCacheClick: () -> Unit,
@@ -245,6 +250,76 @@ fun SettingsScreen(
                             }
                         }
                     }
+                }
+            }
+
+            // Foreground Auto-Sync Section
+            item(key = "foreground-sync-card") {
+                SettingsGroupCard(
+                    icon = Icons.Rounded.Schedule,
+                    title = "Foreground Auto-Sync",
+                    subtitle = "Checks enabled albums for new wallpapers while AriWall is open. Pauses immediately in the background.",
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        UserSettings.SYNC_INTERVAL_OPTIONS_MINUTES.forEach { minutes ->
+                            val selected = uiState.foregroundSyncIntervalMinutes == minutes
+                            val label = if (minutes == 0) "Off" else "${minutes}m"
+                            Surface(
+                                shape = RoundedCornerShape(28.dp),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
+                                contentColor = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                    },
+                                ),
+                                onClick = {
+                                    if (!selected) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onForegroundSyncIntervalChange(minutes)
+                                    }
+                                },
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Text(
+                        text = if (uiState.foregroundSyncIntervalMinutes <= 0) {
+                            "Manual refresh only (pull down or tap Refresh All Albums)"
+                        } else {
+                            "Active • checks every ${uiState.foregroundSyncIntervalMinutes} min while in foreground"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (uiState.foregroundSyncIntervalMinutes <= 0) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.secondary
+                        },
+                    )
                 }
             }
 

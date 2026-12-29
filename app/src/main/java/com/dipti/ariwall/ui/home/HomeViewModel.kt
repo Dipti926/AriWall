@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.dipti.ariwall.data.local.UserPreferencesRepository
+import com.dipti.ariwall.data.sync.ForegroundAutoSyncController
 import com.dipti.ariwall.domain.model.ResolutionFilter
 import com.dipti.ariwall.domain.model.Wallpaper
 import com.dipti.ariwall.domain.model.WallpaperAlbum
@@ -48,6 +49,7 @@ data class HomeUiState(
 class HomeViewModel(
     private val wallpaperRepository: WallpaperRepository,
     private val preferencesRepository: UserPreferencesRepository,
+    private val foregroundAutoSyncController: ForegroundAutoSyncController,
     private val getWallpapersUseCase: GetWallpapersUseCase,
     private val syncAlbumUseCase: SyncAlbumUseCase,
     private val toggleFavoriteUseCase: ToggleFavoriteUseCase,
@@ -58,7 +60,7 @@ class HomeViewModel(
     private val isSearchExpanded = MutableStateFlow(false)
     private val selectedResolutionFilter = MutableStateFlow(ResolutionFilter.ALL)
     private val sortRecentFirst = MutableStateFlow(false)
-    private val isRefreshing = MutableStateFlow(false)
+    private val isManualRefreshing = MutableStateFlow(false)
     private val isInitialLoading = MutableStateFlow(true)
     private val errorMessage = MutableStateFlow<String?>(null)
 
@@ -67,6 +69,13 @@ class HomeViewModel(
 
     private val selectedAlbumIdFlow = preferencesRepository.settingsFlow
         .map { it.selectedSourceAlbumId }
+
+    private val isRefreshingFlow = combine(
+        isManualRefreshing,
+        foregroundAutoSyncController.state,
+    ) { manual, autoState ->
+        manual || autoState.isAutoSyncing
+    }
 
     private val queryFlow = combine(
         debouncedSearchQuery,
@@ -94,7 +103,7 @@ class HomeViewModel(
         selectedAlbumIdFlow,
         selectedResolutionFilter,
         sortRecentFirst,
-        isRefreshing,
+        isRefreshingFlow,
     ) { query, albumId, resolution, recentFirst, refreshing ->
         ControlSnapshot(query, albumId, resolution, recentFirst, refreshing)
     }
@@ -138,14 +147,11 @@ class HomeViewModel(
             val cached = wallpaperRepository.observeEnabledWallpapers().first()
             if (cached.isNotEmpty()) {
                 isInitialLoading.value = false
+            } else {
+                // Wait for the foreground auto-sync controller to finish its initial sync
+                foregroundAutoSyncController.state.first { !it.isAutoSyncing && it.lastAutoSyncedAtMs != null }
+                isInitialLoading.value = false
             }
-            // Battery-friendly sync: runs only when empty, an album has never synced (e.g. new 3rd album),
-            // or cached album metadata is >= 24h old.
-            isRefreshing.value = wallpaperRepository.observeAlbums().first()
-                .any { it.isEnabled && (it.lastSyncedAtMs == null || it.itemCount == 0) }
-            wallpaperRepository.syncIfStale()
-            isRefreshing.value = false
-            isInitialLoading.value = false
         }
     }
 
@@ -188,9 +194,9 @@ class HomeViewModel(
     }
 
     fun refreshAllAlbums() {
-        if (isRefreshing.value) return
+        if (isManualRefreshing.value) return
         viewModelScope.launch {
-            isRefreshing.value = true
+            isManualRefreshing.value = true
             errorMessage.value = null
             val result = syncAlbumUseCase()
             if (result.totalAlbumsAttempted == 0) {
@@ -203,7 +209,7 @@ class HomeViewModel(
                     "Unable to sync albums: $failedNames"
                 }
             }
-            isRefreshing.value = false
+            isManualRefreshing.value = false
             isInitialLoading.value = false
         }
     }
@@ -238,6 +244,7 @@ class HomeViewModel(
     class Factory(
         private val wallpaperRepository: WallpaperRepository,
         private val preferencesRepository: UserPreferencesRepository,
+        private val foregroundAutoSyncController: ForegroundAutoSyncController,
         private val getWallpapersUseCase: GetWallpapersUseCase,
         private val syncAlbumUseCase: SyncAlbumUseCase,
         private val toggleFavoriteUseCase: ToggleFavoriteUseCase,
@@ -247,6 +254,7 @@ class HomeViewModel(
             return HomeViewModel(
                 wallpaperRepository = wallpaperRepository,
                 preferencesRepository = preferencesRepository,
+                foregroundAutoSyncController = foregroundAutoSyncController,
                 getWallpapersUseCase = getWallpapersUseCase,
                 syncAlbumUseCase = syncAlbumUseCase,
                 toggleFavoriteUseCase = toggleFavoriteUseCase,
