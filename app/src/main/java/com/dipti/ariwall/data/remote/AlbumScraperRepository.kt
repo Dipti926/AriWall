@@ -8,6 +8,7 @@ import com.dipti.ariwall.data.local.WallpaperEntity
 import com.dipti.ariwall.data.local.toDomain
 import com.dipti.ariwall.data.local.toEntity
 import com.dipti.ariwall.domain.model.AlbumSyncResult
+import com.dipti.ariwall.domain.model.AutoSyncOutcome
 import com.dipti.ariwall.domain.model.MultiAlbumSyncResult
 import com.dipti.ariwall.domain.model.Wallpaper
 import com.dipti.ariwall.domain.model.WallpaperAlbum
@@ -19,6 +20,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -87,11 +89,30 @@ class AlbumScraperRepository(
         }
     }
 
-    override suspend fun syncIfStale(maxAgeMs: Long): Boolean {
+    override suspend fun getOldestEnabledAlbumSyncTimeMs(): Long? {
         return withContext(Dispatchers.IO) {
             ensureDefaultAlbumsSeeded()
             val enabledAlbums = wallpaperAlbumDao.getEnabled()
-            if (enabledAlbums.isEmpty()) return@withContext false
+            if (enabledAlbums.isEmpty()) return@withContext null
+            if (enabledAlbums.any { it.lastSyncedAtMs == null || it.itemCount == 0 }) {
+                return@withContext null
+            }
+            enabledAlbums.mapNotNull { it.lastSyncedAtMs }.minOrNull()
+        }
+    }
+
+    override suspend fun syncIfDue(maxAgeMs: Long): AutoSyncOutcome {
+        return withContext(Dispatchers.IO) {
+            ensureDefaultAlbumsSeeded()
+            val enabledAlbums = wallpaperAlbumDao.getEnabled()
+            if (enabledAlbums.isEmpty()) {
+                return@withContext AutoSyncOutcome(
+                    didSync = false,
+                    newWallpapersCount = 0,
+                    totalWallpapers = 0,
+                    syncedAtMs = null,
+                )
+            }
 
             val now = clockMs()
             val needsSync = enabledAlbums.any { album ->
@@ -100,11 +121,31 @@ class AlbumScraperRepository(
             }
 
             if (!needsSync) {
-                false
-            } else {
-                syncAllEnabledAlbums().succeededAlbums > 0
+                val cachedCount = wallpaperDao.observeEnabled().first().distinctBy { it.baseUrl }.size
+                return@withContext AutoSyncOutcome(
+                    didSync = false,
+                    newWallpapersCount = 0,
+                    totalWallpapers = cachedCount,
+                    syncedAtMs = enabledAlbums.mapNotNull { it.lastSyncedAtMs }.maxOrNull(),
+                )
             }
+
+            val beforeBaseUrls = wallpaperDao.observeEnabled().first().map { it.baseUrl }.toSet()
+            val result = syncAllEnabledAlbums()
+            val afterBaseUrls = wallpaperDao.observeEnabled().first().map { it.baseUrl }.toSet()
+            val addedCount = (afterBaseUrls - beforeBaseUrls).size
+
+            AutoSyncOutcome(
+                didSync = result.succeededAlbums > 0,
+                newWallpapersCount = addedCount,
+                totalWallpapers = afterBaseUrls.size,
+                syncedAtMs = result.syncedAtMs,
+            )
         }
+    }
+
+    override suspend fun syncIfStale(maxAgeMs: Long): Boolean {
+        return syncIfDue(maxAgeMs).didSync
     }
 
     override suspend fun syncAlbum(urlOverride: String?): Result<AlbumSyncResult> {

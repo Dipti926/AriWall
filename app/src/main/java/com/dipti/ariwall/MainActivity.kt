@@ -9,9 +9,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.dipti.ariwall.domain.model.UserSettings
 import com.dipti.ariwall.ui.navigation.AriWallNavHost
 import com.dipti.ariwall.ui.theme.AriWallTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -24,6 +28,14 @@ class MainActivity : ComponentActivity() {
         )
 
         val container = (application as AriWallApplication).container
+
+        // Runs periodic wallpaper sync strictly while AriWall is visible in the foreground;
+        // automatically cancels when the app moves to the background (ON_STOP).
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                container.foregroundAutoSyncController.runWhileInForeground()
+            }
+        }
 
         setContent {
             val settings by container.userPreferencesRepository.settingsFlow

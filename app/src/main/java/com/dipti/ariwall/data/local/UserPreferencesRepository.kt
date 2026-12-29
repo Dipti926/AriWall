@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -49,6 +50,8 @@ class UserPreferencesRepository(
                 dynamicColorEnabled = prefs[KEY_DYNAMIC_COLOR] ?: false,
                 trueOledDarkEnabled = prefs[KEY_TRUE_OLED_DARK] ?: true,
                 selectedSourceAlbumId = prefs[KEY_SELECTED_SOURCE_ALBUM_ID]?.takeIf { it.isNotBlank() },
+                foregroundSyncIntervalMinutes = prefs[KEY_FOREGROUND_SYNC_INTERVAL_MINUTES]
+                    ?: UserSettings.DEFAULT_FOREGROUND_SYNC_MINUTES,
                 lastSyncedAtMs = prefs[KEY_LAST_SYNCED_AT_MS],
                 albumTitle = prefs[KEY_ALBUM_TITLE]?.takeIf { it.isNotBlank() },
                 galleryFolderName = UserSettings.DEFAULT_GALLERY_FOLDER,
@@ -85,6 +88,12 @@ class UserPreferencesRepository(
         }
     }
 
+    suspend fun updateForegroundSyncIntervalMinutes(minutes: Int) {
+        dataStore.edit { prefs ->
+            prefs[KEY_FOREGROUND_SYNC_INTERVAL_MINUTES] = minutes.coerceAtLeast(0)
+        }
+    }
+
     override suspend fun updateSyncMetadata(
         syncedAtMs: Long,
         albumTitle: String?,
@@ -108,6 +117,7 @@ class UserPreferencesRepository(
         val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color_enabled")
         val KEY_TRUE_OLED_DARK = booleanPreferencesKey("true_oled_dark_enabled")
         val KEY_SELECTED_SOURCE_ALBUM_ID = stringPreferencesKey("selected_source_album_id")
+        val KEY_FOREGROUND_SYNC_INTERVAL_MINUTES = intPreferencesKey("foreground_sync_interval_minutes")
         val KEY_LAST_SYNCED_AT_MS = longPreferencesKey("last_synced_at_ms")
         val KEY_ALBUM_TITLE = stringPreferencesKey("album_title")
     }

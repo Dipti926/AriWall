@@ -10,6 +10,7 @@ import com.dipti.ariwall.data.media.MediaStoreSaver
 import com.dipti.ariwall.data.media.WallpaperApplier
 import com.dipti.ariwall.data.media.WallpaperShareHelper
 import com.dipti.ariwall.data.remote.AlbumScraperRepository
+import com.dipti.ariwall.data.sync.ForegroundAutoSyncController
 import com.dipti.ariwall.domain.repository.WallpaperRepository
 import com.dipti.ariwall.domain.usecase.ApplyWallpaperUseCase
 import com.dipti.ariwall.domain.usecase.ClearCacheUseCase
@@ -18,6 +19,7 @@ import com.dipti.ariwall.domain.usecase.GetWallpapersUseCase
 import com.dipti.ariwall.domain.usecase.ShareWallpaperUseCase
 import com.dipti.ariwall.domain.usecase.SyncAlbumUseCase
 import com.dipti.ariwall.domain.usecase.ToggleFavoriteUseCase
+import kotlinx.coroutines.flow.map
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -67,6 +69,15 @@ class AppContainer(context: Context) {
         ThumbnailPaletteAnalyzer(
             thumbnailImageLoader = imageLoaderFactory.thumbnailImageLoader,
             wallpaperRepository = wallpaperRepository,
+        )
+    }
+
+    val foregroundAutoSyncController: ForegroundAutoSyncController by lazy {
+        ForegroundAutoSyncController(
+            wallpaperRepository = wallpaperRepository,
+            intervalMinutesFlow = userPreferencesRepository.settingsFlow.map {
+                it.foregroundSyncIntervalMinutes
+            },
         )
     }
 

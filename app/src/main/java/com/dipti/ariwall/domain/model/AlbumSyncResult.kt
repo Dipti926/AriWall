@@ -14,3 +14,10 @@ data class MultiAlbumSyncResult(
     val totalWallpapers: Int,
     val syncedAtMs: Long,
 )
+
+data class AutoSyncOutcome(
+    val didSync: Boolean,
+    val newWallpapersCount: Int,
+    val totalWallpapers: Int,
+    val syncedAtMs: Long?,
+)

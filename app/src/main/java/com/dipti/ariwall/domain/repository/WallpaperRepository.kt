@@ -1,6 +1,7 @@
 package com.dipti.ariwall.domain.repository
 
 import com.dipti.ariwall.domain.model.AlbumSyncResult
+import com.dipti.ariwall.domain.model.AutoSyncOutcome
 import com.dipti.ariwall.domain.model.MultiAlbumSyncResult
 import com.dipti.ariwall.domain.model.Wallpaper
 import com.dipti.ariwall.domain.model.WallpaperAlbum
@@ -18,6 +19,8 @@ interface WallpaperRepository {
     suspend fun syncAlbum(urlOverride: String? = null): Result<AlbumSyncResult>
     suspend fun syncAllEnabledAlbums(): MultiAlbumSyncResult
     suspend fun syncSingleAlbum(albumId: String): Result<AlbumSyncResult>
+    suspend fun getOldestEnabledAlbumSyncTimeMs(): Long?
+    suspend fun syncIfDue(maxAgeMs: Long): AutoSyncOutcome
     suspend fun syncIfStale(maxAgeMs: Long = DEFAULT_STALE_INTERVAL_MS): Boolean
 
     suspend fun addAlbum(name: String, url: String): Result<WallpaperAlbum>
