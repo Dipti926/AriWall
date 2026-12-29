@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AriWall — Material 3 Expressive Android Wallpaper Client</title>
+  <meta name="description" content="AriWall is a calm, ad-free, True OLED native Android wallpaper app built with Kotlin, Jetpack Compose, and Material 3 Expressive. Sync original-quality wallpapers from curated public Google Photos albums." />
+  <meta name="theme-color" content="#000000" />
+  <meta property="og:title" content="AriWall — Material 3 Expressive Wallpaper Client for Android" />
+  <meta property="og:description" content="Browse, categorize, search, favorite, download, and apply original-quality (=s0) wallpapers from shared Google Photos albums with zero ads and zero background polling." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="assets/banner.png" />
+  <link rel="icon" type="image/svg+xml" href="assets/ariwall-icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+
+  <header class="site-header" id="site-header">
+    <nav class="nav container" aria-label="Primary navigation">
+      <a href="#top" class="brand" id="nav-brand">
+        <img src="assets/ariwall-icon.svg" alt="" width="30" height="30" class="brand-icon" />
+        <span class="brand-name">AriWall</span>
+      </a>
+
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="nav-menu">
+        <span></span>
+        <span></span>
+      </button>
+
+      <div class="nav-menu" id="nav-menu">
+        <ul class="nav-links">
+          <li><a href="#showcase">Showcase</a></li>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#sources">Sources</a></li>
+          <li><a href="#fair-usage">Fair Usage</a></li>
+          <li><a href="#contributor">Contributor</a></li>
+        </ul>
+        <div class="nav-actions">
+          <a href="https://github.com/Dipti926/AriWall" class="btn btn-ghost btn-sm" id="nav-github" target="_blank" rel="noopener noreferrer">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/></svg>
+            GitHub
+          </a>
+          <a href="https://github.com/Dipti926/AriWall/releases/download/v1.3.0/AriWall-v1.3.0-release.apk" class="btn btn-primary btn-sm" id="nav-download">
+            Download v1.3.0
+          </a>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main-content">
+    <section class="hero" id="top">
+      <div class="container hero-inner">
+        <div class="hero-copy reveal">
+          <h1>Curated wallpapers,<br />zero noise.</h1>
+          <p class="hero-lead">
+            AriWall is a personal-use Android wallpaper client built with Kotlin, Jetpack Compose, and Material 3 Expressive. Browse ~900 deduplicated wallpapers from shared Google Photos albums, inspect untouched <code>=s0</code> originals, and save battery on True OLED displays.
+          </p>
+          <div class="hero-actions">
+            <a href="https://github.com/Dipti926/AriWall/releases/download/v1.3.0/AriWall-v1.3.0-release.apk" class="btn btn-primary" id="hero-download-btn">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              Download APK (v1.3.0)
+            </a>
+            <a href="https://github.com/Dipti926/AriWall" class="btn btn-secondary" id="hero-github-btn" target="_blank" rel="noopener noreferrer">
+              Explore Repository
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+            </a>
+          </div>
+          <dl class="hero-specs" aria-label="Quick specifications">
+            <div>
+              <dt>Platform</dt>
+              <dd>Android 10+ <span class="nowrap">(API 29–35)</span></dd>
+            </div>
+            <div>
+              <dt>Catalog</dt>
+              <dd>3 Albums · ~900 Walls</dd>
+            </div>
+            <div>
+              <dt>Quality</dt>
+              <dd>Untouched <code>=s0</code> Originals</dd>
+            </div>
+            <div>
+              <dt>Privacy</dt>
+              <dd>Zero Ads · Zero Tracking</dd>
+            </div>
+          </dl>
+        </div>
+
+        <figure class="hero-banner reveal">
+          <img src="assets/banner.png" alt="AriWall hero artwork showcasing minimalist geometric A emblem and three rounded art wallpaper cards" width="1344" height="756" loading="eager" />
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="showcase">
+      <div class="container">
+        <div class="section-heading reveal">
+          <p class="eyebrow">App Showcase</p>
+          <h2>Designed for dark screens and thumb reach.</h2>
+          <p class="section-sub">Real captures from AriWall v1.3.0 running on Android. Click any screen to inspect it up close.</p>
+        </div>
+
+        <div class="showcase-grid">
+          <figure class="phone-card reveal">
+            <button type="button" class="phone-frame" data-lightbox-index="0" aria-label="Enlarge Explore Feed screenshot">
+              <img src="assets/screenshots/explore-home.jpg" alt="AriWall Explore Feed showing staggered wallpaper grid, All Sources switcher, resolution filter chips, and floating navigation bar" width="465" height="1024" loading="lazy" />
+            </button>
+            <figcaption>
+              <h3>Explore Feed</h3>
+              <p>Staggered 2-column grid with persistent source switching, resolution chips, quick favorites, and a floating 4-tab pill bar.</p>
+            </figcaption>
+          </figure>
+
+          <figure class="phone-card reveal">
+            <button type="button" class="phone-frame" data-lightbox-index="1" aria-label="Enlarge Smart Categories screenshot">
+              <img src="assets/screenshots/categories.jpg" alt="AriWall Smart Categories screen showing AMOLED and Dark hero card plus 4K, Portrait, Widescreen, and General Collection cards" width="465" height="1024" loading="lazy" />
+            </button>
+            <figcaption>
+              <h3>Smart Categories</h3>
+              <p>On-device grouping across AMOLED &amp; Dark, 4K &amp; Ultra HD, Portrait, Widescreen &amp; Landscape, and curated themes.</p>
+            </figcaption>
+          </figure>
+
+          <figure class="phone-card reveal">
+            <button type="button" class="phone-frame" data-lightbox-index="2" aria-label="Enlarge Albums and Settings screenshot">
+              <img src="assets/screenshots/settings-albums.jpg" alt="AriWall Settings and Albums Manager showing Visual Vibes, D O M A, and Wallpaper Zone albums with toggles and sync controls" width="465" height="1024" loading="lazy" />
+            </button>
+            <figcaption>
+              <h3>Albums &amp; Settings</h3>
+              <p>Manage all three Google Photos sources, toggle visibility, rename or add links, trigger concurrent refresh, and tune auto-sync.</p>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="features">
+      <div class="container">
+        <div class="section-heading reveal">
+          <p class="eyebrow">Purpose &amp; Capabilities</p>
+          <h2>Built like a focused instrument, not a store.</h2>
+          <p class="section-sub">Every technical decision optimizes for visual clarity, original fidelity, and negligible battery draw.</p>
+        </div>
+
+        <div class="features-grid">
+          <article class="feature-item reveal">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            </div>
+            <h3>Multi-Album Concurrent Sync</h3>
+            <p>Follows redirects across modern <code>photos.app.goo.gl</code> and legacy <code>goo.gl/photos</code> links simultaneously, isolates single-album errors, and deduplicates by clean <code>baseUrl</code>.</p>
+          </article>
+
+          <article class="feature-item reveal">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            </div>
+            <h3>Original-Quality (<code>=s0</code>) Delivery</h3>
+            <p>Scrolls swiftly with lightweight <code>=w600</code> hardware-decoded thumbnails, fetching full uncompressed originals only for fullscreen preview, <code>WallpaperManager</code> apply, MediaStore save, and FileProvider share.</p>
+          </article>
+
+          <article class="feature-item reveal">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>
+            </div>
+            <h3>Smart On-Device Categorization</h3>
+            <p>Classifies wallpapers locally using embedded dimensions, captions, orientation, and throttled disk-cache luminance analysis — never re-downloading images just to tag them.</p>
+          </article>
+
+          <article class="feature-item reveal">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            </div>
+            <h3>Instant Search &amp; Resolution Filters</h3>
+            <p>Debounced local search matches album names, captions, dimensions, orientation, and resolution tags (<code>4k</code>, <code>qhd</code>, <code>1080p</code>), composed with <code>AND</code> resolution chips.</p>
+          </article>
+
+          <article class="feature-item reveal">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+            </div>
+            <h3>Foreground-Only Auto-Sync</h3>
+            <p>Checks for newly added wallpapers strictly while AriWall is visible (<code>Lifecycle.State.STARTED</code>), with configurable intervals (<code>Off</code> to <code>60m</code>) and immediate cancellation on <code>ON_STOP</code>.</p>
+          </article>
+
+          <article class="feature-item reveal">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg>
+            </div>
+            <h3>Seamless Signed Upgrades</h3>
+            <p>From <code>v1.3.0</code> onward, releases share one persistent PKCS12 keystore verified in CI, so future versions install directly over your current app preserving all Favorites and settings.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="sources">
+      <div class="container">
+        <div class="section-heading reveal">
+          <p class="eyebrow">Credits &amp; Attribution</p>
+          <h2>Powered by curated public albums and open source.</h2>
+          <p class="section-sub">All wallpaper credit goes to the original photographers, digital artists, and the curators maintaining these publicly shared Google Photos collections.</p>
+        </div>
+
+        <div class="sources-grid">
+          <a class="source-card reveal" href="https://photos.app.goo.gl/gQRQUw3ctSGZKsLP8" target="_blank" rel="noopener noreferrer">
+            <div class="source-top">
+              <span class="source-index">01</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+            </div>
+            <h3>Visual Vibes</h3>
+            <p class="source-curator">Curated by <strong>Devansh Saini</strong></p>
+            <p class="source-meta">Telegram: @here_dev07 · Portrait collection</p>
+          </a>
+
+          <a class="source-card reveal" href="https://goo.gl/photos/eL5Fqb7Q5LhEk3eR9" target="_blank" rel="noopener noreferrer">
+            <div class="source-top">
+              <span class="source-index">02</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+            </div>
+            <h3>D O M Â</h3>
+            <p class="source-curator">Curated by <strong>Don Hasy</strong></p>
+            <p class="source-meta">Google Photos shared album</p>
+          </a>
+
+          <a class="source-card reveal" href="https://photos.app.goo.gl/1rM89NyrsVxUTjCv2" target="_blank" rel="noopener noreferrer">
+            <div class="source-top">
+              <span class="source-index">03</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+            </div>
+            <h3>Wallpaper Zone</h3>
+            <p class="source-curator">Curated by <strong>Sai Darshan</strong></p>
+            <p class="source-meta">Portrait, widescreen &amp; square collection</p>
+          </a>
+        </div>
+
+        <p class="stack-credit reveal">
+          Open-source stack: Kotlin 2.1.21 · Jetpack Compose &amp; Material 3 · Room 2.7.1 · DataStore 1.1.7 · Coil 3.2.0 · OkHttp 4.12.0 · Kotlinx Coroutines 1.10.2 · Android Gradle Plugin 8.9.2.
+        </p>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="fair-usage">
+      <div class="container">
+        <div class="section-heading reveal">
+          <p class="eyebrow">Fair Usage Policy</p>
+          <h2>Respectful by principle.</h2>
+          <p class="section-sub">AriWall is a personal viewer designed to respect original creators, album curators, and hosting bandwidth.</p>
+        </div>
+
+        <div class="policy-list reveal">
+          <div class="policy-row">
+            <span class="policy-num">1</span>
+            <div>
+              <h3>Personal, Non-Commercial Use Only</h3>
+              <p>AriWall is intended strictly for discovering and setting wallpapers on personal Android devices. Artwork fetched through the app must not be repackaged, sold, or redistributed.</p>
+            </div>
+          </div>
+          <div class="policy-row">
+            <span class="policy-num">2</span>
+            <div>
+              <h3>Creator Ownership &amp; Zero Re-Hosting</h3>
+              <p>AriWall never hosts, mirrors, uploads, or claims ownership of any image. All wallpapers remain the intellectual property of their original creators and the linked shared-album curators.</p>
+            </div>
+          </div>
+          <div class="policy-row">
+            <span class="policy-num">3</span>
+            <div>
+              <h3>Responsible Sync &amp; Bandwidth</h3>
+              <p>Browse grids request lightweight <code>=w600</code> thumbnails, full <code>=s0</code> downloads happen only on explicit user action, Room/Coil cache locally, and background polling is completely disabled.</p>
+            </div>
+          </div>
+          <div class="policy-row">
+            <span class="policy-num">4</span>
+            <div>
+              <h3>Independent Project Notice</h3>
+              <p>AriWall is an independent personal project and is not affiliated with, endorsed by, or sponsored by Google LLC or Google Photos.</p>
+            </div>
+          </div>
+          <div class="policy-row">
+            <span class="policy-num">5</span>
+            <div>
+              <h3>Attribution Updates &amp; Removals</h3>
+              <p>Are you a curator or artist seeking updated credit, a revised album link, or prompt removal from default sources? <a href="https://github.com/Dipti926/AriWall/issues" target="_blank" rel="noopener noreferrer">Open an issue on GitHub</a> and it will be addressed promptly.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="download">
+      <div class="container">
+        <div class="download-panel reveal">
+          <div class="download-copy">
+            <p class="eyebrow">Release v1.3.0</p>
+            <h2>Ready for your OLED home screen.</h2>
+            <p class="section-sub">Minimal Scoped Storage manifest with only <code>INTERNET</code> and <code>SET_WALLPAPER</code> permissions. Note: upgrading from debug-signed <code class="nowrap">&lt;= v1.2.0</code> requires a one-time uninstall; every release from <code class="nowrap">v1.3.0</code> forward installs in place.</p>
+            <div class="download-actions">
+              <a href="https://github.com/Dipti926/AriWall/releases/download/v1.3.0/AriWall-v1.3.0-release.apk" class="btn btn-primary" id="panel-download-btn">Download Signed APK</a>
+              <a href="https://github.com/Dipti926/AriWall/releases/latest" class="btn btn-secondary" id="panel-changelog-btn" target="_blank" rel="noopener noreferrer">View Release Notes</a>
+            </div>
+          </div>
+
+          <div class="verify-block">
+            <div class="verify-header">
+              <span>Signing Certificate SHA-256</span>
+              <button type="button" class="copy-btn" id="copy-sha-btn" data-sha="6B:56:4C:C5:AE:B4:0B:DF:F4:57:85:F1:BC:F9:C7:C6:E0:AA:F6:28:26:A6:4A:A7:FC:BD:03:F2:D4:A3:8B:63">
+                Copy
+              </button>
+            </div>
+            <code class="sha-code" id="sha-value">6B:<wbr>56:<wbr>4C:<wbr>C5:<wbr>AE:<wbr>B4:<wbr>0B:<wbr>DF:<wbr>F4:<wbr>57:<wbr>85:<wbr>F1:<wbr>BC:<wbr>F9:<wbr>C7:<wbr>C6:<wbr>E0:<wbr>AA:<wbr>F6:<wbr>28:<wbr>26:<wbr>A6:<wbr>4A:<wbr>A7:<wbr>FC:<wbr>BD:<wbr>03:<wbr>F2:<wbr>D4:<wbr>A3:<wbr>8B:<wbr>63</code>
+            <p class="verify-note">Issued to <code class="nowrap">CN=AriWall, OU=Personal,</code> <code class="nowrap">O=Dipti926, L=India, C=IN</code> · Verified in CI with <code>apksigner</code></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="contributor">
+      <div class="container">
+        <div class="contributor-card reveal">
+          <img src="https://avatars.githubusercontent.com/u/251107619?v=4" alt="Dipti926 avatar" width="84" height="84" class="contributor-avatar" loading="lazy" />
+          <div class="contributor-info">
+            <p class="eyebrow">Contributor</p>
+            <h2>Dipti926</h2>
+            <p>Creator &amp; Maintainer of AriWall — Android architecture, Material 3 Expressive UI, album sync engine, and release automation.</p>
+          </div>
+          <a href="https://github.com/Dipti926" class="btn btn-secondary" id="contributor-profile-btn" target="_blank" rel="noopener noreferrer">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/></svg>
+            github.com/Dipti926
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="assets/ariwall-icon.svg" alt="" width="22" height="22" />
+        <span>AriWall</span>
+      </div>
+      <p class="footer-copy">Built with Kotlin, Jetpack Compose &amp; Material 3 Expressive · Personal-use project by <a href="https://github.com/Dipti926" target="_blank" rel="noopener noreferrer">Dipti926</a></p>
+      <div class="footer-links">
+        <a href="https://github.com/Dipti926/AriWall/releases/latest" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/Dipti926/AriWall/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a>
+        <a href="https://github.com/Dipti926/AriWall/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+      </div>
+    </div>
+  </footer>
+
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot preview" hidden>
+    <button type="button" class="lightbox-close" id="lightbox-close" aria-label="Close preview">&times;</button>
+    <button type="button" class="lightbox-nav lightbox-prev" id="lightbox-prev" aria-label="Previous screenshot">&#8249;</button>
+    <figure class="lightbox-content">
+      <img id="lightbox-img" src="" alt="" />
+      <figcaption id="lightbox-caption"></figcaption>
+    </figure>
+    <button type="button" class="lightbox-nav lightbox-next" id="lightbox-next" aria-label="Next screenshot">&#8250;</button>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

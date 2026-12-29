@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108" role="img" aria-label="AriWall icon">
+  <defs>
+    <clipPath id="squircle">
+      <rect x="0" y="0" width="108" height="108" rx="24" ry="24"/>
+    </clipPath>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F1020"/>
+      <stop offset="52%" stop-color="#161634"/>
+      <stop offset="100%" stop-color="#1E1B4B"/>
+    </linearGradient>
+    <radialGradient id="ambientGlow" cx="54" cy="48" r="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6D4AFF" stop-opacity="0.30"/>
+      <stop offset="55%" stop-color="#3B82F6" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#0F1020" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="orbGrad" x1="67" y1="32" x2="75" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#9CF2FF"/>
+    </linearGradient>
+    <linearGradient id="peakGrad" x1="42" y1="28" x2="74" y2="72" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="45%" stop-color="#E8E0FF"/>
+      <stop offset="100%" stop-color="#B69DFF"/>
+    </linearGradient>
+  </defs>
+
+  <g clip-path="url(#squircle)">
+    <rect x="0" y="0" width="108" height="108" fill="url(#bgGrad)"/>
+    <circle cx="54" cy="54" r="46" fill="url(#ambientGlow)"/>
+    <path d="M0,0 L64,0 L18,108 L0,108 Z" fill="#FFFFFF" fill-opacity="0.06"/>
+
+    <circle cx="71" cy="36" r="8.5" fill="#7EE8FA" fill-opacity="0.22"/>
+    <circle cx="71" cy="36" r="4.8" fill="url(#orbGrad)"/>
+
+    <path
+      fill="url(#peakGrad)"
+      fill-rule="evenodd"
+      d="M54,28.5C55.4,28.5 56.7,29.3 57.3,30.5L76.2,68.2C77.2,70.2 75.7,72.5 73.5,72.5L65.4,72.5C64.2,72.5 63.1,71.8 62.6,70.8L58.7,62.4L49.3,62.4L45.4,70.8C44.9,71.8 43.8,72.5 42.6,72.5L34.5,72.5C32.3,72.5 30.8,70.2 31.8,68.2L50.7,30.5C51.3,29.3 52.6,28.5 54,28.5ZM54,43.2L49.6,53.6L58.4,53.6Z"/>
+
+    <path
+      fill="#8E75F0"
+      fill-opacity="0.52"
+      d="M54,28.5C55.4,28.5 56.7,29.3 57.3,30.5L76.2,68.2C77.2,70.2 75.7,72.5 73.5,72.5L65.4,72.5C64.2,72.5 63.1,71.8 62.6,70.8L58.7,62.4L54,62.4L58.4,53.6L54,43.2Z"/>
+
+    <rect x="34" y="74.5" width="40" height="4.6" rx="2.3" ry="2.3" fill="#C8B6FF" fill-opacity="0.88"/>
+  </g>
+</svg>
