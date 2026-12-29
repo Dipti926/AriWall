@@ -191,6 +191,32 @@ fun WallpaperCard(
                 }
             }
 
+            val badgeLabel = wallpaper.effectiveResolutionLabel
+            if (badgeLabel.isNotBlank()) {
+                val shortBadge = when (badgeLabel) {
+                    "2K / QHD" -> "2K"
+                    else -> badgeLabel
+                }
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.Black.copy(alpha = 0.50f),
+                    border = BorderStroke(
+                        width = 0.75.dp,
+                        color = Color.White.copy(alpha = 0.20f),
+                    ),
+                ) {
+                    androidx.compose.material3.Text(
+                        text = shortBadge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.94f),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+
             // Subtle bottom gradient scrim for favorite button contrast
             Box(
                 modifier = Modifier

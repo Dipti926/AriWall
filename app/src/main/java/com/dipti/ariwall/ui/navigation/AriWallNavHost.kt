@@ -93,8 +93,13 @@ fun AriWallNavHost(
                     HomeScreen(
                         uiState = uiState,
                         thumbnailImageLoader = container.imageLoaderFactory.thumbnailImageLoader,
-                        onSelectFilter = vm::selectFilter,
-                        onRefresh = vm::refreshAlbum,
+                        onSearchQueryChange = vm::onSearchQueryChange,
+                        onClearSearch = vm::clearSearch,
+                        onSelectAlbum = vm::selectAlbum,
+                        onSelectResolutionFilter = vm::selectResolutionFilter,
+                        onToggleSortRecent = vm::toggleSortRecent,
+                        onResetFilters = vm::resetFilters,
+                        onRefresh = vm::refreshAllAlbums,
                         onWallpaperClick = { wallpaperId ->
                             navController.navigate("preview/${Uri.encode(wallpaperId)}")
                         },
@@ -149,9 +154,11 @@ fun AriWallNavHost(
 
                     SettingsScreen(
                         uiState = uiState,
-                        onAlbumUrlChanged = vm::onAlbumUrlChanged,
-                        onResetDefaultUrl = vm::resetAlbumUrlToDefault,
-                        onTestAndSyncClick = vm::testAndSyncAlbum,
+                        onRefreshAllAlbums = vm::refreshAllAlbums,
+                        onToggleAlbumEnabled = vm::toggleAlbumEnabled,
+                        onAddAlbum = vm::addAlbum,
+                        onEditAlbum = vm::editAlbum,
+                        onRemoveAlbum = vm::removeAlbum,
                         onToggleDynamicColor = vm::toggleDynamicColor,
                         onClearCacheClick = vm::clearCache,
                         onScreenVisible = vm::refreshCacheSize,

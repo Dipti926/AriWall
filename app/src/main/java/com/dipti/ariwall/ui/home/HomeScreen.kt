@@ -25,9 +25,11 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.FilterAltOff
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -49,8 +51,11 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
+import com.dipti.ariwall.domain.model.ResolutionFilter
+import com.dipti.ariwall.ui.components.AlbumFilterRow
+import com.dipti.ariwall.ui.components.ExpressiveSearchBar
 import com.dipti.ariwall.ui.components.ExpressiveTopBar
-import com.dipti.ariwall.ui.components.FilterPillRow
+import com.dipti.ariwall.ui.components.ResolutionFilterRow
 import com.dipti.ariwall.ui.components.ShimmerPlaceholder
 import com.dipti.ariwall.ui.components.WallpaperCard
 
@@ -59,7 +64,12 @@ import com.dipti.ariwall.ui.components.WallpaperCard
 fun HomeScreen(
     uiState: HomeUiState,
     thumbnailImageLoader: ImageLoader,
-    onSelectFilter: (com.dipti.ariwall.domain.model.WallpaperFilter) -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onClearSearch: () -> Unit,
+    onSelectAlbum: (String?) -> Unit,
+    onSelectResolutionFilter: (ResolutionFilter) -> Unit,
+    onToggleSortRecent: () -> Unit,
+    onResetFilters: () -> Unit,
     onRefresh: () -> Unit,
     onWallpaperClick: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
@@ -70,6 +80,12 @@ fun HomeScreen(
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
+    val countBadge = when {
+        uiState.totalCount == 0 -> null
+        uiState.hasActiveFilters -> "${uiState.wallpapers.size} / ${uiState.totalCount}"
+        else -> "${uiState.totalCount} walls"
+    }
+
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -78,10 +94,12 @@ fun HomeScreen(
         topBar = {
             ExpressiveTopBar(
                 title = "AriWall",
-                countLabel = if (uiState.totalCount > 0) "${uiState.totalCount} walls" else null,
+                countLabel = countBadge,
                 scrollBehavior = scrollBehavior,
                 isSyncing = uiState.isRefreshing,
                 onRefreshClick = onRefresh,
+                sortRecentFirst = uiState.sortRecentFirst,
+                onToggleSortClick = onToggleSortRecent,
             )
         },
     ) { innerPadding ->
@@ -104,10 +122,30 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalItemSpacing = 12.dp,
             ) {
-                item(span = StaggeredGridItemSpan.FullLine, key = "filter-row") {
-                    FilterPillRow(
-                        selectedFilter = uiState.selectedFilter,
-                        onFilterSelected = onSelectFilter,
+                item(span = StaggeredGridItemSpan.FullLine, key = "search-bar") {
+                    ExpressiveSearchBar(
+                        query = uiState.searchQuery,
+                        onQueryChange = onSearchQueryChange,
+                        onClearClick = onClearSearch,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
+                    )
+                }
+
+                if (uiState.albums.isNotEmpty()) {
+                    item(span = StaggeredGridItemSpan.FullLine, key = "album-filter-row") {
+                        AlbumFilterRow(
+                            albums = uiState.albums,
+                            selectedAlbumId = uiState.selectedAlbumId,
+                            onSelectAlbum = onSelectAlbum,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+
+                item(span = StaggeredGridItemSpan.FullLine, key = "resolution-filter-row") {
+                    ResolutionFilterRow(
+                        selectedFilter = uiState.selectedResolutionFilter,
+                        onFilterSelected = onSelectResolutionFilter,
                         modifier = Modifier.padding(bottom = 4.dp),
                     )
                 }
@@ -146,10 +184,13 @@ fun HomeScreen(
                         item(span = StaggeredGridItemSpan.FullLine, key = "empty-state") {
                             EmptyAlbumState(
                                 hasCachedTotal = uiState.totalCount > 0,
+                                hasActiveFilters = uiState.hasActiveFilters,
+                                searchQuery = uiState.searchQuery,
                                 onRefresh = onRefresh,
+                                onResetFilters = onResetFilters,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 72.dp, horizontal = 24.dp),
+                                    .padding(vertical = 64.dp, horizontal = 24.dp),
                             )
                         }
                     }
@@ -237,7 +278,10 @@ private fun ErrorBannerCard(
 @Composable
 private fun EmptyAlbumState(
     hasCachedTotal: Boolean,
+    hasActiveFilters: Boolean,
+    searchQuery: String,
     onRefresh: () -> Unit,
+    onResetFilters: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -253,7 +297,7 @@ private fun EmptyAlbumState(
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = Icons.Rounded.Wallpaper,
+                    imageVector = if (hasActiveFilters) Icons.Rounded.SearchOff else Icons.Rounded.Wallpaper,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(34.dp),
@@ -262,38 +306,64 @@ private fun EmptyAlbumState(
         }
         Spacer(modifier = Modifier.height(18.dp))
         Text(
-            text = if (hasCachedTotal) "No matching wallpapers" else "Ready to sync your album",
+            text = if (hasCachedTotal || hasActiveFilters) {
+                "No matching wallpapers"
+            } else {
+                "Ready to sync your albums"
+            },
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center,
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = if (hasCachedTotal) {
-                "Try switching filters to view the rest of your collection."
-            } else {
-                "Pull down or tap sync to fetch wallpapers from your shared Google Photos link."
+            text = when {
+                searchQuery.isNotBlank() ->
+                    "No wallpapers matched \"$searchQuery\". Try keywords like 4K, QHD, portrait, or an album name."
+                hasActiveFilters ->
+                    "Try switching album or resolution chips to view more wallpapers."
+                else ->
+                    "Pull down or tap refresh to sync your shared Google Photos albums."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
         Spacer(modifier = Modifier.height(22.dp))
-        Button(
-            onClick = onRefresh,
-            shape = RoundedCornerShape(28.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Refresh,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.size(8.dp))
-            Text(text = "Sync Album")
+        if (hasActiveFilters) {
+            Button(
+                onClick = onResetFilters,
+                shape = RoundedCornerShape(28.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.FilterAltOff,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Text(text = "Reset Filters")
+            }
+        } else {
+            Button(
+                onClick = onRefresh,
+                shape = RoundedCornerShape(28.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Text(text = "Refresh All Albums")
+            }
         }
     }
 }

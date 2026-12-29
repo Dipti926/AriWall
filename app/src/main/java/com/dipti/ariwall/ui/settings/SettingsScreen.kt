@@ -17,22 +17,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Collections
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -41,7 +45,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -49,8 +56,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dipti.ariwall.BuildConfig
+import com.dipti.ariwall.domain.model.WallpaperAlbum
 import com.dipti.ariwall.ui.components.ExpressiveTopBar
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -60,9 +69,11 @@ import java.util.Locale
 @Composable
 fun SettingsScreen(
     uiState: SettingsUiState,
-    onAlbumUrlChanged: (String) -> Unit,
-    onResetDefaultUrl: () -> Unit,
-    onTestAndSyncClick: () -> Unit,
+    onRefreshAllAlbums: () -> Unit,
+    onToggleAlbumEnabled: (String, Boolean) -> Unit,
+    onAddAlbum: (String, String) -> Unit,
+    onEditAlbum: (String, String, String) -> Unit,
+    onRemoveAlbum: (String) -> Unit,
     onToggleDynamicColor: (Boolean) -> Unit,
     onClearCacheClick: () -> Unit,
     onScreenVisible: () -> Unit,
@@ -71,15 +82,11 @@ fun SettingsScreen(
     val haptics = LocalHapticFeedback.current
     val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
+    var showAddDialog by remember { mutableStateOf(false) }
+    var editingAlbum by remember { mutableStateOf<WallpaperAlbum?>(null) }
+
     LaunchedEffect(Unit) {
         onScreenVisible()
-    }
-
-    val lastSyncedLabel = remember(uiState.lastSyncedAtMs) {
-        uiState.lastSyncedAtMs?.let { timestamp ->
-            val fmt = SimpleDateFormat("MMM d, yyyy • h:mm a", Locale.getDefault())
-            fmt.format(Date(timestamp))
-        } ?: "Not synced yet"
     }
 
     Scaffold(
@@ -107,44 +114,45 @@ fun SettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Album Source Section
-            item(key = "album-card") {
+            // Albums Manager Section
+            item(key = "albums-manager-card") {
                 SettingsGroupCard(
-                    icon = Icons.Rounded.Link,
-                    title = "Google Photos Album",
-                    subtitle = uiState.albumTitle?.let { "Source: $it" }
-                        ?: "Shared album link used to fetch wallpapers",
+                    icon = Icons.Rounded.Collections,
+                    title = "Albums Manager",
+                    subtitle = "${uiState.albums.count { it.isEnabled }} active • ${uiState.totalWallpapers} unique wallpapers",
                 ) {
-                    OutlinedTextField(
-                        value = uiState.albumUrlInput,
-                        onValueChange = onAlbumUrlChanged,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Shared Album URL") },
-                        placeholder = { Text("https://photos.app.goo.gl/...") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(18.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        ),
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        uiState.albums.forEach { album ->
+                            AlbumRowCard(
+                                album = album,
+                                onToggleEnabled = { enabled ->
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onToggleAlbumEnabled(album.id, enabled)
+                                },
+                                onEditClick = { editingAlbum = album },
+                                onRemoveClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onRemoveAlbum(album.id)
+                                },
+                            )
+                        }
+                    }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Button(
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onTestAndSyncClick()
+                                onRefreshAllAlbums()
                             },
-                            enabled = !uiState.isSyncing && uiState.albumUrlInput.isNotBlank(),
+                            enabled = !uiState.isSyncing && uiState.albums.any { it.isEnabled },
                             shape = RoundedCornerShape(28.dp),
+                            modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -164,72 +172,41 @@ fun SettingsScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.size(8.dp))
-                            Text(text = if (uiState.isSyncing) "Syncing..." else "Test & Sync Album")
-                        }
-
-                        TextButton(onClick = onResetDefaultUrl) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
+                            Text(
+                                text = if (uiState.isSyncing) "Refreshing..." else "Refresh All Albums",
+                                maxLines = 1,
                             )
-                            Spacer(modifier = Modifier.size(4.dp))
-                            Text(text = "Default")
                         }
-                    }
 
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // Live metrics row
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                        ),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                        FilledTonalButton(
+                            onClick = { showAddDialog = true },
+                            enabled = !uiState.isAddingAlbum,
+                            shape = RoundedCornerShape(28.dp),
                         ) {
-                            Column {
-                                Text(
-                                    text = "Total wallpapers",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            if (uiState.isAddingAlbum) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
                                 )
-                                Text(
-                                    text = "${uiState.totalWallpapers}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = "Last synced",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = lastSyncedLabel,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
+                            Spacer(modifier = Modifier.size(4.dp))
+                            Text(text = "Add")
                         }
                     }
 
-                    AnimatedVisibility(visible = !uiState.syncStatusMessage.isNullOrBlank()) {
-                        uiState.syncStatusMessage?.let { status ->
+                    AnimatedVisibility(visible = !uiState.statusMessage.isNullOrBlank()) {
+                        uiState.statusMessage?.let { status ->
                             Spacer(modifier = Modifier.height(10.dp))
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(16.dp),
-                                color = if (uiState.isSyncError) {
+                                color = if (uiState.isStatusError) {
                                     MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
                                 } else {
                                     MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
@@ -241,13 +218,13 @@ fun SettingsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Icon(
-                                        imageVector = if (uiState.isSyncError) {
+                                        imageVector = if (uiState.isStatusError) {
                                             Icons.Rounded.ErrorOutline
                                         } else {
                                             Icons.Rounded.CheckCircle
                                         },
                                         contentDescription = null,
-                                        tint = if (uiState.isSyncError) {
+                                        tint = if (uiState.isStatusError) {
                                             MaterialTheme.colorScheme.onErrorContainer
                                         } else {
                                             MaterialTheme.colorScheme.onSecondaryContainer
@@ -257,7 +234,7 @@ fun SettingsScreen(
                                     Text(
                                         text = status,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = if (uiState.isSyncError) {
+                                        color = if (uiState.isStatusError) {
                                             MaterialTheme.colorScheme.onErrorContainer
                                         } else {
                                             MaterialTheme.colorScheme.onSecondaryContainer
@@ -286,7 +263,11 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp)
+                        ) {
                             Text(
                                 text = "Dynamic Color (Material You)",
                                 style = MaterialTheme.typography.titleMedium,
@@ -396,6 +377,212 @@ fun SettingsScreen(
             }
         }
     }
+
+    if (showAddDialog) {
+        AlbumEditorDialog(
+            dialogTitle = "Add Google Photos Album",
+            confirmLabel = "Add & Sync",
+            initialName = "",
+            initialUrl = "",
+            onDismiss = { showAddDialog = false },
+            onConfirm = { name, url ->
+                showAddDialog = false
+                onAddAlbum(name, url)
+            },
+        )
+    }
+
+    editingAlbum?.let { target ->
+        AlbumEditorDialog(
+            dialogTitle = "Edit Album",
+            confirmLabel = "Save",
+            initialName = target.name,
+            initialUrl = target.url,
+            onDismiss = { editingAlbum = null },
+            onConfirm = { newName, newUrl ->
+                editingAlbum = null
+                onEditAlbum(target.id, newName, newUrl)
+            },
+        )
+    }
+}
+
+@Composable
+private fun AlbumRowCard(
+    album: WallpaperAlbum,
+    onToggleEnabled: (Boolean) -> Unit,
+    onEditClick: () -> Unit,
+    onRemoveClick: () -> Unit,
+) {
+    val syncMeta = remember(album.lastSyncedAtMs, album.itemCount, album.lastError) {
+        when {
+            !album.lastError.isNullOrBlank() -> "Error: ${album.lastError}"
+            album.lastSyncedAtMs != null -> {
+                val fmt = SimpleDateFormat("MMM d, h:mm a", Locale.getDefault())
+                "${album.itemCount} walls • ${fmt.format(Date(album.lastSyncedAtMs))}"
+            }
+            else -> "Not synced yet"
+        }
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (!album.lastError.isNullOrBlank()) {
+                MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+            },
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = album.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (album.isEnabled) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = album.url,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Switch(
+                    checked = album.isEnabled,
+                    onCheckedChange = onToggleEnabled,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = syncMeta,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (!album.lastError.isNullOrBlank()) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.secondary
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onEditClick,
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = "Edit album",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    if (!album.isDefault) {
+                        IconButton(
+                            onClick = onRemoveClick,
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Remove album",
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlbumEditorDialog(
+    dialogTitle: String,
+    confirmLabel: String,
+    initialName: String,
+    initialUrl: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String, String) -> Unit,
+) {
+    var name by remember { mutableStateOf(initialName) }
+    var url by remember { mutableStateOf(initialUrl) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        title = {
+            Text(
+                text = dialogTitle,
+                style = MaterialTheme.typography.titleLarge,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Album Name (optional)") },
+                    placeholder = { Text("e.g. Minimal Dark") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text("Shared Google Photos URL") },
+                    placeholder = { Text("https://photos.app.goo.gl/...") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(name, url) },
+                enabled = url.isNotBlank(),
+                shape = RoundedCornerShape(28.dp),
+            ) {
+                Text(text = confirmLabel)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = "Cancel")
+            }
+        },
+    )
 }
 
 @Composable

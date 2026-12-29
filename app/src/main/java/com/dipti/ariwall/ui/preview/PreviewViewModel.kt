@@ -106,6 +106,18 @@ class PreviewViewModel(
 
             result
                 .onSuccess { info ->
+                    if (
+                        wallpaper.width == 0 ||
+                        wallpaper.height == 0 ||
+                        (wallpaper.title.isBlank() && !info.suggestedTitle.isNullOrBlank())
+                    ) {
+                        wallpaperRepository.updateMetadataFromOriginal(
+                            wallpaperId = wallpaper.id,
+                            width = info.width,
+                            height = info.height,
+                            title = info.suggestedTitle,
+                        )
+                    }
                     _uiState.update {
                         it.copy(
                             originalInfo = info,

@@ -9,6 +9,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -34,6 +36,8 @@ fun ExpressiveTopBar(
     scrollBehavior: TopAppBarScrollBehavior,
     isSyncing: Boolean = false,
     onRefreshClick: (() -> Unit)? = null,
+    sortRecentFirst: Boolean = false,
+    onToggleSortClick: (() -> Unit)? = null,
 ) {
     val haptics = LocalHapticFeedback.current
 
@@ -67,6 +71,42 @@ fun ExpressiveTopBar(
             }
         },
         actions = {
+            if (onToggleSortClick != null) {
+                Surface(
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .size(44.dp),
+                    shape = CircleShape,
+                    color = if (sortRecentFirst) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (sortRecentFirst) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                        },
+                    ),
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggleSortClick()
+                    },
+                ) {
+                    Icon(
+                        imageVector = if (sortRecentFirst) Icons.Rounded.Schedule else Icons.Rounded.Sort,
+                        contentDescription = if (sortRecentFirst) "Sorted by newest" else "Sort by newest",
+                        tint = if (sortRecentFirst) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        modifier = Modifier.padding(11.dp),
+                    )
+                }
+            }
             if (onRefreshClick != null) {
                 Surface(
                     modifier = Modifier
@@ -96,7 +136,7 @@ fun ExpressiveTopBar(
                     } else {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Sync album",
+                            contentDescription = "Refresh all albums",
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(11.dp),
                         )
@@ -104,7 +144,7 @@ fun ExpressiveTopBar(
                 }
             }
         },
-        colors = TopAppBarDefaults.largeTopAppBarColors(
+        colors = TopAppBarDefaults.topAppBarColors(
             containerColor = Color.Transparent,
             scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.94f),
             titleContentColor = MaterialTheme.colorScheme.onBackground,

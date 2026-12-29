@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.dipti.ariwall.data.local.UserPreferencesRepository
 import com.dipti.ariwall.domain.model.OriginalImageInfo
 import com.dipti.ariwall.domain.model.UserSettings
+import com.dipti.ariwall.domain.model.WallpaperAlbum
 import com.dipti.ariwall.domain.repository.WallpaperRepository
 import com.dipti.ariwall.domain.usecase.ClearCacheUseCase
 import com.dipti.ariwall.domain.usecase.SyncAlbumUseCase
@@ -17,18 +18,17 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class SettingsUiState(
-    val albumUrlInput: String = UserSettings.DEFAULT_ALBUM_URL,
-    val savedAlbumUrl: String = UserSettings.DEFAULT_ALBUM_URL,
+    val albums: List<WallpaperAlbum> = emptyList(),
     val dynamicColorEnabled: Boolean = false,
     val lastSyncedAtMs: Long? = null,
-    val albumTitle: String? = null,
     val totalWallpapers: Int = 0,
     val galleryFolderName: String = UserSettings.DEFAULT_GALLERY_FOLDER,
     val diskCacheBytes: Long = 0L,
     val isSyncing: Boolean = false,
+    val isAddingAlbum: Boolean = false,
     val isClearingCache: Boolean = false,
-    val syncStatusMessage: String? = null,
-    val isSyncError: Boolean = false,
+    val statusMessage: String? = null,
+    val isStatusError: Boolean = false,
 ) {
     val cacheSizeLabel: String
         get() = OriginalImageInfo.formatBytes(diskCacheBytes)
@@ -44,30 +44,22 @@ class SettingsViewModel(
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
-    private var urlInputInitialized = false
-
     init {
         viewModelScope.launch {
+            wallpaperRepository.ensureDefaultAlbumsSeeded()
             combine(
                 preferencesRepository.settingsFlow,
-                wallpaperRepository.observeWallpapers(),
-            ) { settings, wallpapers ->
-                settings to wallpapers.size
-            }.collect { (settings, totalCount) ->
+                wallpaperRepository.observeAlbums(),
+                wallpaperRepository.observeEnabledWallpapers(),
+            ) { settings, albums, enabledWallpapers ->
+                Triple(settings, albums, enabledWallpapers.distinctBy { it.baseUrl }.size)
+            }.collect { (settings, albums, enabledCount) ->
                 _uiState.update { current ->
-                    val nextInput = if (!urlInputInitialized) {
-                        urlInputInitialized = true
-                        settings.albumUrl
-                    } else {
-                        current.albumUrlInput
-                    }
                     current.copy(
-                        albumUrlInput = nextInput,
-                        savedAlbumUrl = settings.albumUrl,
+                        albums = albums,
                         dynamicColorEnabled = settings.dynamicColorEnabled,
                         lastSyncedAtMs = settings.lastSyncedAtMs,
-                        albumTitle = settings.albumTitle,
-                        totalWallpapers = totalCount,
+                        totalWallpapers = enabledCount,
                         galleryFolderName = settings.galleryFolderName,
                     )
                 }
@@ -76,59 +68,131 @@ class SettingsViewModel(
         refreshCacheSize()
     }
 
-    fun onAlbumUrlChanged(newUrl: String) {
-        _uiState.update {
-            it.copy(
-                albumUrlInput = newUrl,
-                syncStatusMessage = null,
-                isSyncError = false,
-            )
-        }
-    }
-
-    fun resetAlbumUrlToDefault() {
-        _uiState.update {
-            it.copy(
-                albumUrlInput = UserSettings.DEFAULT_ALBUM_URL,
-                syncStatusMessage = null,
-                isSyncError = false,
-            )
-        }
-    }
-
-    fun testAndSyncAlbum() {
-        val candidateUrl = _uiState.value.albumUrlInput.trim()
-        if (candidateUrl.isBlank() || _uiState.value.isSyncing) return
-
+    fun refreshAllAlbums() {
+        if (_uiState.value.isSyncing) return
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     isSyncing = true,
-                    syncStatusMessage = null,
-                    isSyncError = false,
+                    statusMessage = null,
+                    isStatusError = false,
                 )
             }
 
-            syncAlbumUseCase(candidateUrl)
-                .onSuccess { result ->
-                    val titlePart = result.albumTitle?.let { "\"$it\" • " }.orEmpty()
+            val result = syncAlbumUseCase()
+            val (message, isError) = when {
+                result.totalAlbumsAttempted == 0 ->
+                    "No albums enabled. Turn on at least one album to sync." to true
+                result.failedAlbums.isEmpty() ->
+                    "Synced ${result.succeededAlbums} album(s) • ${result.totalWallpapers} wallpapers ready." to false
+                result.succeededAlbums > 0 ->
+                    "Synced ${result.succeededAlbums}/${result.totalAlbumsAttempted} albums. Failed: ${
+                        result.failedAlbums.joinToString(", ") { it.first }
+                    }" to true
+                else ->
+                    "Failed to sync albums: ${result.failedAlbums.joinToString(", ") { it.first }}" to true
+            }
+
+            _uiState.update {
+                it.copy(
+                    isSyncing = false,
+                    statusMessage = message,
+                    isStatusError = isError,
+                )
+            }
+        }
+    }
+
+    fun toggleAlbumEnabled(albumId: String, enabled: Boolean) {
+        viewModelScope.launch {
+            wallpaperRepository.setAlbumEnabled(albumId, enabled)
+        }
+    }
+
+    fun addAlbum(name: String, url: String) {
+        if (_uiState.value.isAddingAlbum || url.isBlank()) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isAddingAlbum = true,
+                    statusMessage = null,
+                    isStatusError = false,
+                )
+            }
+
+            wallpaperRepository.addAlbum(name, url)
+                .onSuccess { added ->
                     _uiState.update {
                         it.copy(
-                            isSyncing = false,
-                            syncStatusMessage = "Synced ${titlePart}${result.totalCount} wallpapers found.",
-                            isSyncError = false,
+                            isAddingAlbum = false,
+                            statusMessage = "Added \"${added.name}\" (${added.itemCount} wallpapers).",
+                            isStatusError = false,
                         )
                     }
                 }
                 .onFailure { error ->
                     _uiState.update {
                         it.copy(
-                            isSyncing = false,
-                            syncStatusMessage = error.message ?: "Failed to sync album URL.",
-                            isSyncError = true,
+                            isAddingAlbum = false,
+                            statusMessage = error.message ?: "Could not add album.",
+                            isStatusError = true,
                         )
                     }
                 }
+        }
+    }
+
+    fun editAlbum(albumId: String, newName: String, newUrl: String) {
+        viewModelScope.launch {
+            val existing = _uiState.value.albums.firstOrNull { it.id == albumId } ?: return@launch
+            val nameChanged = newName.isNotBlank() && newName.trim() != existing.name
+            val urlChanged = newUrl.isNotBlank() && newUrl.trim() != existing.url
+
+            if (nameChanged) {
+                wallpaperRepository.renameAlbum(albumId, newName)
+            }
+            if (urlChanged) {
+                wallpaperRepository.updateAlbumUrl(albumId, newUrl)
+                wallpaperRepository.syncSingleAlbum(albumId)
+                    .onSuccess { res ->
+                        _uiState.update {
+                            it.copy(
+                                statusMessage = "Updated & synced \"${newName.ifBlank { existing.name }}\" (${res.totalCount} wallpapers).",
+                                isStatusError = false,
+                            )
+                        }
+                    }
+                    .onFailure { err ->
+                        _uiState.update {
+                            it.copy(
+                                statusMessage = err.message ?: "Updated URL, but sync failed.",
+                                isStatusError = true,
+                            )
+                        }
+                    }
+            } else if (nameChanged) {
+                _uiState.update {
+                    it.copy(
+                        statusMessage = "Renamed album to \"${newName.trim()}\".",
+                        isStatusError = false,
+                    )
+                }
+            }
+        }
+    }
+
+    fun removeAlbum(albumId: String) {
+        viewModelScope.launch {
+            val removedName = _uiState.value.albums.firstOrNull { it.id == albumId }?.name
+            wallpaperRepository.removeAlbum(albumId)
+            if (removedName != null) {
+                _uiState.update {
+                    it.copy(
+                        statusMessage = "Removed \"$removedName\".",
+                        isStatusError = false,
+                    )
+                }
+            }
         }
     }
 
@@ -154,8 +218,8 @@ class SettingsViewModel(
                 it.copy(
                     diskCacheBytes = remainingBytes,
                     isClearingCache = false,
-                    syncStatusMessage = "Image cache cleared.",
-                    isSyncError = false,
+                    statusMessage = "Image cache cleared.",
+                    isStatusError = false,
                 )
             }
         }
