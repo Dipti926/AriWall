@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Wallpaper
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Wallpaper
@@ -48,9 +50,15 @@ enum class AriWallTab(
 ) {
     HOME(
         route = "home",
-        label = "Wallpapers",
+        label = "Explore",
         selectedIcon = Icons.Rounded.Wallpaper,
         unselectedIcon = Icons.Outlined.Wallpaper,
+    ),
+    CATEGORIES(
+        route = "categories",
+        label = "Categories",
+        selectedIcon = Icons.Rounded.Category,
+        unselectedIcon = Icons.Outlined.Category,
     ),
     FAVORITES(
         route = "favorites",
@@ -79,18 +87,18 @@ fun FloatingNavPill(
     Box(
         modifier = modifier
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 12.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
             modifier = Modifier.shadow(
                 elevation = 16.dp,
                 shape = pillShape,
-                ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                spotColor = Color.Black.copy(alpha = 0.6f),
+                ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                spotColor = Color.Black.copy(alpha = 0.65f),
             ),
             shape = pillShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f),
             border = BorderStroke(
                 width = 1.dp,
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f),
@@ -98,8 +106,8 @@ fun FloatingNavPill(
             tonalElevation = 8.dp,
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AriWallTab.entries.forEach { tab ->
@@ -121,7 +129,7 @@ fun FloatingNavPill(
                         label = "navFg",
                     )
                     val scale by animateFloatAsState(
-                        targetValue = if (isSelected) 1f else 0.96f,
+                        targetValue = if (isSelected) 1f else 0.95f,
                         animationSpec = spring(
                             dampingRatio = Spring.DampingRatioMediumBouncy,
                             stiffness = Spring.StiffnessMedium,
@@ -147,8 +155,11 @@ fun FloatingNavPill(
                                     }
                                 },
                             )
-                            .padding(horizontal = if (isSelected) 16.dp else 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            .padding(
+                                horizontal = if (isSelected) 13.dp else 11.dp,
+                                vertical = 10.dp,
+                            ),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box {
@@ -156,7 +167,7 @@ fun FloatingNavPill(
                                 imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
                                 contentDescription = tab.label,
                                 tint = contentColor,
-                                modifier = Modifier.size(21.dp),
+                                modifier = Modifier.size(20.dp),
                             )
                             if (tab == AriWallTab.FAVORITES && favoritesCount > 0 && !isSelected) {
                                 Box(
@@ -171,7 +182,7 @@ fun FloatingNavPill(
                         if (isSelected) {
                             Text(
                                 text = tab.label,
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = contentColor,
                                 maxLines = 1,
                             )

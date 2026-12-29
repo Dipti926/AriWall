@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +50,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.network.HttpException
 import coil3.request.ImageRequest
+import coil3.request.allowHardware
 import coil3.request.crossfade
 import com.dipti.ariwall.domain.model.Wallpaper
 
@@ -61,6 +63,8 @@ fun WallpaperCard(
     onToggleFavorite: () -> Unit,
     onExpiredLink: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    isFastScrolling: Boolean = false,
+    onThumbnailCached: ((String?) -> Unit)? = null,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
@@ -113,10 +117,11 @@ fun WallpaperCard(
         Modifier
     }
 
-    val imageRequest = remember(wallpaper.thumbnailUrl) {
+    val imageRequest = remember(wallpaper.thumbnailUrl, isFastScrolling) {
         ImageRequest.Builder(context)
             .data(wallpaper.thumbnailUrl)
-            .crossfade(280)
+            .allowHardware(true)
+            .crossfade(if (isFastScrolling) 0 else 220)
             .build()
     }
 
@@ -140,9 +145,9 @@ fun WallpaperCard(
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(
             width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f),
         ),
-        tonalElevation = 2.dp,
+        tonalElevation = 1.dp,
     ) {
         Box(
             modifier = Modifier
@@ -150,27 +155,41 @@ fun WallpaperCard(
                 .aspectRatio(wallpaper.aspectRatio),
         ) {
             if (imageState is AsyncImagePainter.State.Loading || imageState is AsyncImagePainter.State.Empty) {
-                ShimmerPlaceholder(modifier = Modifier.fillMaxSize())
+                if (isFastScrolling) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.surfaceContainer),
+                    )
+                } else {
+                    ShimmerPlaceholder(modifier = Modifier.fillMaxSize())
+                }
             }
 
             AsyncImage(
                 model = imageRequest,
                 imageLoader = imageLoader,
-                contentDescription = "Wallpaper",
+                contentDescription = wallpaper.title.ifBlank { "Wallpaper" },
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
                     .then(imageModifier),
                 onState = { state ->
                     imageState = state
-                    if (state is AsyncImagePainter.State.Error) {
-                        val error = state.result.throwable
-                        if (error is HttpException) {
-                            val code = error.response.code
-                            if (code == 403 || code == 404) {
-                                onExpiredLink(code)
+                    when (state) {
+                        is AsyncImagePainter.State.Success -> {
+                            onThumbnailCached?.invoke(state.result.diskCacheKey)
+                        }
+                        is AsyncImagePainter.State.Error -> {
+                            val error = state.result.throwable
+                            if (error is HttpException) {
+                                val code = error.response.code
+                                if (code == 403 || code == 404) {
+                                    onExpiredLink(code)
+                                }
                             }
                         }
+                        else -> Unit
                     }
                 },
             )
@@ -202,13 +221,13 @@ fun WallpaperCard(
                         .align(Alignment.TopStart)
                         .padding(10.dp),
                     shape = RoundedCornerShape(14.dp),
-                    color = Color.Black.copy(alpha = 0.50f),
+                    color = Color.Black.copy(alpha = 0.56f),
                     border = BorderStroke(
                         width = 0.75.dp,
                         color = Color.White.copy(alpha = 0.20f),
                     ),
                 ) {
-                    androidx.compose.material3.Text(
+                    Text(
                         text = shortBadge,
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.94f),
@@ -217,7 +236,6 @@ fun WallpaperCard(
                 }
             }
 
-            // Subtle bottom gradient scrim for favorite button contrast
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -227,7 +245,7 @@ fun WallpaperCard(
                         Brush.verticalGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                Color.Black.copy(alpha = 0.58f),
+                                Color.Black.copy(alpha = 0.62f),
                             )
                         )
                     ),
@@ -246,7 +264,7 @@ fun WallpaperCard(
                 color = if (wallpaper.isFavorite) {
                     MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.90f)
                 } else {
-                    Color.Black.copy(alpha = 0.45f)
+                    Color.Black.copy(alpha = 0.48f)
                 },
                 border = BorderStroke(
                     width = 1.dp,

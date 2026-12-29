@@ -3,6 +3,7 @@ package com.dipti.ariwall.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.dipti.ariwall.data.local.UserPreferencesRepository
 import com.dipti.ariwall.domain.model.ResolutionFilter
 import com.dipti.ariwall.domain.model.Wallpaper
 import com.dipti.ariwall.domain.model.WallpaperAlbum
@@ -29,6 +30,7 @@ data class HomeUiState(
     val albums: List<WallpaperAlbum> = emptyList(),
     val totalCount: Int = 0,
     val searchQuery: String = "",
+    val isSearchExpanded: Boolean = false,
     val selectedAlbumId: String? = null,
     val selectedResolutionFilter: ResolutionFilter = ResolutionFilter.ALL,
     val sortRecentFirst: Boolean = false,
@@ -45,6 +47,7 @@ data class HomeUiState(
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class HomeViewModel(
     private val wallpaperRepository: WallpaperRepository,
+    private val preferencesRepository: UserPreferencesRepository,
     private val getWallpapersUseCase: GetWallpapersUseCase,
     private val syncAlbumUseCase: SyncAlbumUseCase,
     private val toggleFavoriteUseCase: ToggleFavoriteUseCase,
@@ -52,7 +55,7 @@ class HomeViewModel(
 
     private val searchQuery = MutableStateFlow("")
     private val debouncedSearchQuery = searchQuery.debounce(150L)
-    private val selectedAlbumId = MutableStateFlow<String?>(null)
+    private val isSearchExpanded = MutableStateFlow(false)
     private val selectedResolutionFilter = MutableStateFlow(ResolutionFilter.ALL)
     private val sortRecentFirst = MutableStateFlow(false)
     private val isRefreshing = MutableStateFlow(false)
@@ -62,9 +65,12 @@ class HomeViewModel(
     private val enabledAlbums = wallpaperRepository.observeAlbums()
         .map { list -> list.filter { it.isEnabled } }
 
+    private val selectedAlbumIdFlow = preferencesRepository.settingsFlow
+        .map { it.selectedSourceAlbumId }
+
     private val queryFlow = combine(
         debouncedSearchQuery,
-        selectedAlbumId,
+        selectedAlbumIdFlow,
         selectedResolutionFilter,
         sortRecentFirst,
     ) { search, albumId, resolution, recentFirst ->
@@ -85,7 +91,7 @@ class HomeViewModel(
 
     private val controlStateFlow = combine(
         searchQuery,
-        selectedAlbumId,
+        selectedAlbumIdFlow,
         selectedResolutionFilter,
         sortRecentFirst,
         isRefreshing,
@@ -100,7 +106,6 @@ class HomeViewModel(
         controlStateFlow,
         isInitialLoading,
     ) { filtered, albums, totalCount, controls, initialLoading ->
-        // Reset album filter automatically if the selected album was disabled/removed
         val validAlbumId = controls.selectedAlbumId?.takeIf { selected ->
             albums.any { it.id == selected }
         }
@@ -109,6 +114,7 @@ class HomeViewModel(
             albums = albums,
             totalCount = totalCount,
             searchQuery = controls.searchQuery,
+            isSearchExpanded = isSearchExpanded.value || controls.searchQuery.isNotEmpty(),
             selectedAlbumId = validAlbumId,
             selectedResolutionFilter = controls.selectedResolutionFilter,
             sortRecentFirst = controls.sortRecentFirst,
@@ -116,6 +122,8 @@ class HomeViewModel(
             isInitialLoading = initialLoading && totalCount == 0,
             errorMessage = errorMessage.value,
         )
+    }.combine(isSearchExpanded) { state, expanded ->
+        state.copy(isSearchExpanded = expanded || state.searchQuery.isNotEmpty())
     }.combine(errorMessage) { state, error ->
         state.copy(errorMessage = error)
     }.stateIn(
@@ -127,18 +135,17 @@ class HomeViewModel(
     init {
         viewModelScope.launch {
             wallpaperRepository.ensureDefaultAlbumsSeeded()
-            val allAlbums = wallpaperRepository.observeAlbums().first()
             val cached = wallpaperRepository.observeEnabledWallpapers().first()
-            val hasUnsyncedEnabledAlbum = allAlbums.any { it.isEnabled && it.lastSyncedAtMs == null }
-
-            if (cached.isEmpty() || hasUnsyncedEnabledAlbum) {
-                if (cached.isNotEmpty()) {
-                    isInitialLoading.value = false
-                }
-                refreshAllAlbums()
-            } else {
+            if (cached.isNotEmpty()) {
                 isInitialLoading.value = false
             }
+            // Battery-friendly sync: runs only when empty, an album has never synced (e.g. new 3rd album),
+            // or cached album metadata is >= 24h old.
+            isRefreshing.value = wallpaperRepository.observeAlbums().first()
+                .any { it.isEnabled && (it.lastSyncedAtMs == null || it.itemCount == 0) }
+            wallpaperRepository.syncIfStale()
+            isRefreshing.value = false
+            isInitialLoading.value = false
         }
     }
 
@@ -146,12 +153,22 @@ class HomeViewModel(
         searchQuery.value = query
     }
 
+    fun toggleSearchExpanded() {
+        val next = !isSearchExpanded.value
+        isSearchExpanded.value = next
+        if (!next) {
+            searchQuery.value = ""
+        }
+    }
+
     fun clearSearch() {
         searchQuery.value = ""
     }
 
     fun selectAlbum(albumId: String?) {
-        selectedAlbumId.value = albumId
+        viewModelScope.launch {
+            preferencesRepository.updateSelectedSourceAlbumId(albumId)
+        }
     }
 
     fun selectResolutionFilter(filter: ResolutionFilter) {
@@ -164,8 +181,10 @@ class HomeViewModel(
 
     fun resetFilters() {
         searchQuery.value = ""
-        selectedAlbumId.value = null
         selectedResolutionFilter.value = ResolutionFilter.ALL
+        viewModelScope.launch {
+            preferencesRepository.updateSelectedSourceAlbumId(null)
+        }
     }
 
     fun refreshAllAlbums() {
@@ -218,6 +237,7 @@ class HomeViewModel(
 
     class Factory(
         private val wallpaperRepository: WallpaperRepository,
+        private val preferencesRepository: UserPreferencesRepository,
         private val getWallpapersUseCase: GetWallpapersUseCase,
         private val syncAlbumUseCase: SyncAlbumUseCase,
         private val toggleFavoriteUseCase: ToggleFavoriteUseCase,
@@ -226,6 +246,7 @@ class HomeViewModel(
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             return HomeViewModel(
                 wallpaperRepository = wallpaperRepository,
+                preferencesRepository = preferencesRepository,
                 getWallpapersUseCase = getWallpapersUseCase,
                 syncAlbumUseCase = syncAlbumUseCase,
                 toggleFavoriteUseCase = toggleFavoriteUseCase,

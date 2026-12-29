@@ -31,6 +31,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.dipti.ariwall.di.AppContainer
+import com.dipti.ariwall.domain.model.WallpaperCategory
+import com.dipti.ariwall.ui.categories.CategoriesScreen
+import com.dipti.ariwall.ui.categories.CategoriesViewModel
+import com.dipti.ariwall.ui.categories.CategoryDetailScreen
+import com.dipti.ariwall.ui.categories.CategoryDetailViewModel
 import com.dipti.ariwall.ui.favorites.FavoritesScreen
 import com.dipti.ariwall.ui.favorites.FavoritesViewModel
 import com.dipti.ariwall.ui.home.HomeScreen
@@ -40,12 +45,14 @@ import com.dipti.ariwall.ui.preview.PreviewViewModel
 import com.dipti.ariwall.ui.settings.SettingsScreen
 import com.dipti.ariwall.ui.settings.SettingsViewModel
 
+private const val ROUTE_CATEGORY_DETAIL = "category/{categoryId}"
 private const val ROUTE_PREVIEW = "preview/{wallpaperId}"
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun AriWallNavHost(
     container: AppContainer,
+    trueOledDark: Boolean = true,
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -55,8 +62,12 @@ fun AriWallNavHost(
     val favoritesBadgeCount by container.wallpaperRepository.observeFavorites()
         .collectAsState(initial = emptyList())
 
-    Box(
-        modifier = Modifier
+    val rootBackgroundModifier = if (trueOledDark) {
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    } else {
+        Modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
@@ -67,8 +78,10 @@ fun AriWallNavHost(
                         Color(0xFF0A0A0D),
                     )
                 )
-            ),
-    ) {
+            )
+    }
+
+    Box(modifier = rootBackgroundModifier) {
         SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
             NavHost(
                 navController = navController,
@@ -77,12 +90,13 @@ fun AriWallNavHost(
             ) {
                 composable(
                     route = AriWallTab.HOME.route,
-                    enterTransition = { fadeIn(tween(240)) },
-                    exitTransition = { fadeOut(tween(180)) },
+                    enterTransition = { fadeIn(tween(220)) },
+                    exitTransition = { fadeOut(tween(170)) },
                 ) {
                     val vm: HomeViewModel = viewModel(
                         factory = HomeViewModel.Factory(
                             wallpaperRepository = container.wallpaperRepository,
+                            preferencesRepository = container.userPreferencesRepository,
                             getWallpapersUseCase = container.getWallpapersUseCase,
                             syncAlbumUseCase = container.syncAlbumUseCase,
                             toggleFavoriteUseCase = container.toggleFavoriteUseCase,
@@ -94,6 +108,7 @@ fun AriWallNavHost(
                         uiState = uiState,
                         thumbnailImageLoader = container.imageLoaderFactory.thumbnailImageLoader,
                         onSearchQueryChange = vm::onSearchQueryChange,
+                        onToggleSearchExpanded = vm::toggleSearchExpanded,
                         onClearSearch = vm::clearSearch,
                         onSelectAlbum = vm::selectAlbum,
                         onSelectResolutionFilter = vm::selectResolutionFilter,
@@ -105,6 +120,9 @@ fun AriWallNavHost(
                         },
                         onToggleFavorite = vm::toggleFavorite,
                         onExpiredLink = vm::onExpiredLink,
+                        onThumbnailCached = { wallpaper, key ->
+                            container.thumbnailPaletteAnalyzer.enqueueIfNeeded(wallpaper, key)
+                        },
                         onDismissError = vm::dismissError,
                         sharedTransitionScope = this@SharedTransitionLayout,
                         animatedVisibilityScope = this@composable,
@@ -112,9 +130,80 @@ fun AriWallNavHost(
                 }
 
                 composable(
+                    route = AriWallTab.CATEGORIES.route,
+                    enterTransition = { fadeIn(tween(220)) },
+                    exitTransition = { fadeOut(tween(170)) },
+                ) {
+                    val vm: CategoriesViewModel = viewModel(
+                        factory = CategoriesViewModel.Factory(
+                            wallpaperRepository = container.wallpaperRepository,
+                            preferencesRepository = container.userPreferencesRepository,
+                        )
+                    )
+                    val uiState by vm.uiState.collectAsState()
+
+                    CategoriesScreen(
+                        uiState = uiState,
+                        thumbnailImageLoader = container.imageLoaderFactory.thumbnailImageLoader,
+                        onSelectSource = vm::selectSource,
+                        onCategoryClick = { category ->
+                            navController.navigate("category/${Uri.encode(category.id)}")
+                        },
+                        onThumbnailCached = { wallpaper, key ->
+                            container.thumbnailPaletteAnalyzer.enqueueIfNeeded(wallpaper, key)
+                        },
+                    )
+                }
+
+                composable(
+                    route = ROUTE_CATEGORY_DETAIL,
+                    arguments = listOf(
+                        navArgument("categoryId") { type = NavType.StringType }
+                    ),
+                    enterTransition = { fadeIn(tween(220)) + scaleIn(initialScale = 0.96f) },
+                    exitTransition = { fadeOut(tween(170)) },
+                ) { entry ->
+                    val categoryId = Uri.decode(entry.arguments?.getString("categoryId").orEmpty())
+                    val category = WallpaperCategory.fromId(categoryId) ?: WallpaperCategory.GENERAL
+                    val vm: CategoryDetailViewModel = viewModel(
+                        key = "category-${category.id}",
+                        factory = CategoryDetailViewModel.Factory(
+                            category = category,
+                            wallpaperRepository = container.wallpaperRepository,
+                            preferencesRepository = container.userPreferencesRepository,
+                            getWallpapersUseCase = container.getWallpapersUseCase,
+                            toggleFavoriteUseCase = container.toggleFavoriteUseCase,
+                        )
+                    )
+                    val uiState by vm.uiState.collectAsState()
+
+                    CategoryDetailScreen(
+                        uiState = uiState,
+                        thumbnailImageLoader = container.imageLoaderFactory.thumbnailImageLoader,
+                        onBackClick = { navController.popBackStack() },
+                        onSearchQueryChange = vm::onSearchQueryChange,
+                        onClearSearch = vm::clearSearch,
+                        onSelectSource = vm::selectSource,
+                        onSelectResolutionFilter = vm::selectResolutionFilter,
+                        onToggleSortRecent = vm::toggleSortRecent,
+                        onResetFilters = vm::resetFilters,
+                        onWallpaperClick = { wallpaperId ->
+                            navController.navigate("preview/${Uri.encode(wallpaperId)}")
+                        },
+                        onToggleFavorite = vm::toggleFavorite,
+                        onExpiredLink = vm::onExpiredLink,
+                        onThumbnailCached = { wallpaper, key ->
+                            container.thumbnailPaletteAnalyzer.enqueueIfNeeded(wallpaper, key)
+                        },
+                        sharedTransitionScope = this@SharedTransitionLayout,
+                        animatedVisibilityScope = this@composable,
+                    )
+                }
+
+                composable(
                     route = AriWallTab.FAVORITES.route,
-                    enterTransition = { fadeIn(tween(240)) },
-                    exitTransition = { fadeOut(tween(180)) },
+                    enterTransition = { fadeIn(tween(220)) },
+                    exitTransition = { fadeOut(tween(170)) },
                 ) {
                     val vm: FavoritesViewModel = viewModel(
                         factory = FavoritesViewModel.Factory(
@@ -139,8 +228,8 @@ fun AriWallNavHost(
 
                 composable(
                     route = AriWallTab.SETTINGS.route,
-                    enterTransition = { fadeIn(tween(240)) },
-                    exitTransition = { fadeOut(tween(180)) },
+                    enterTransition = { fadeIn(tween(220)) },
+                    exitTransition = { fadeOut(tween(170)) },
                 ) {
                     val vm: SettingsViewModel = viewModel(
                         factory = SettingsViewModel.Factory(
@@ -160,6 +249,7 @@ fun AriWallNavHost(
                         onEditAlbum = vm::editAlbum,
                         onRemoveAlbum = vm::removeAlbum,
                         onToggleDynamicColor = vm::toggleDynamicColor,
+                        onToggleTrueOledDark = vm::toggleTrueOledDark,
                         onClearCacheClick = vm::clearCache,
                         onScreenVisible = vm::refreshCacheSize,
                     )

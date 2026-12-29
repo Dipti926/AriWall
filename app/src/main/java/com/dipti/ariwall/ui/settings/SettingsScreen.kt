@@ -75,6 +75,7 @@ fun SettingsScreen(
     onEditAlbum: (String, String, String) -> Unit,
     onRemoveAlbum: (String) -> Unit,
     onToggleDynamicColor: (Boolean) -> Unit,
+    onToggleTrueOledDark: (Boolean) -> Unit,
     onClearCacheClick: () -> Unit,
     onScreenVisible: () -> Unit,
 ) {
@@ -290,6 +291,42 @@ fun SettingsScreen(
                                 onToggleDynamicColor(enabled)
                             },
                             enabled = supportsDynamicColor,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp)
+                        ) {
+                            Text(
+                                text = "True OLED Dark Mode",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = if (uiState.trueOledDarkEnabled) {
+                                    "Pure #000000 black background to save OLED battery"
+                                } else {
+                                    "Soft #0C0C0F obsidian charcoal background"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = uiState.trueOledDarkEnabled,
+                            onCheckedChange = { enabled ->
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onToggleTrueOledDark(enabled)
+                            },
                         )
                     }
                 }

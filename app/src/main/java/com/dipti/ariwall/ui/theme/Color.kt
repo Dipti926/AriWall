@@ -2,12 +2,20 @@ package com.dipti.ariwall.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
+// Obsidian dark palette
 val ObsidianBackground = Color(0xFF0C0C0F)
 val SurfaceLowest = Color(0xFF09090C)
 val SurfaceLow = Color(0xFF131318)
 val SurfaceContainer = Color(0xFF191920)
 val SurfaceHigh = Color(0xFF22222B)
 val SurfaceHighest = Color(0xFF2C2C37)
+
+// True OLED black palette (battery-saving default)
+val PureOledBlack = Color(0xFF000000)
+val OledSurfaceLow = Color(0xFF09090C)
+val OledSurface = Color(0xFF111116)
+val OledSurfaceHigh = Color(0xFF191921)
+val OledSurfaceHighest = Color(0xFF23232E)
 
 val ExpressivePrimary = Color(0xFFC8B6FF)
 val ExpressiveOnPrimary = Color(0xFF25125E)

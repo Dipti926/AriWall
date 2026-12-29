@@ -29,9 +29,21 @@ class MainActivity : ComponentActivity() {
             val settings by container.userPreferencesRepository.settingsFlow
                 .collectAsState(initial = UserSettings())
 
-            AriWallTheme(dynamicColor = settings.dynamicColorEnabled) {
-                AriWallNavHost(container = container)
+            AriWallTheme(
+                dynamicColor = settings.dynamicColorEnabled,
+                trueOledDark = settings.trueOledDarkEnabled,
+            ) {
+                AriWallNavHost(
+                    container = container,
+                    trueOledDark = settings.trueOledDarkEnabled,
+                )
             }
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Halt background palette analysis whenever the app leaves the foreground
+        (application as AriWallApplication).container.thumbnailPaletteAnalyzer.cancelPending()
     }
 }

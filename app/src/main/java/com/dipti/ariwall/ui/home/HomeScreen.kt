@@ -4,8 +4,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +25,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -52,11 +55,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import com.dipti.ariwall.domain.model.ResolutionFilter
+import com.dipti.ariwall.domain.model.Wallpaper
 import com.dipti.ariwall.ui.components.AlbumFilterRow
 import com.dipti.ariwall.ui.components.ExpressiveSearchBar
 import com.dipti.ariwall.ui.components.ExpressiveTopBar
 import com.dipti.ariwall.ui.components.ResolutionFilterRow
 import com.dipti.ariwall.ui.components.ShimmerPlaceholder
+import com.dipti.ariwall.ui.components.SourceSwitcherPill
 import com.dipti.ariwall.ui.components.WallpaperCard
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
@@ -65,6 +70,7 @@ fun HomeScreen(
     uiState: HomeUiState,
     thumbnailImageLoader: ImageLoader,
     onSearchQueryChange: (String) -> Unit,
+    onToggleSearchExpanded: () -> Unit,
     onClearSearch: () -> Unit,
     onSelectAlbum: (String?) -> Unit,
     onSelectResolutionFilter: (ResolutionFilter) -> Unit,
@@ -74,16 +80,18 @@ fun HomeScreen(
     onWallpaperClick: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onExpiredLink: (Int) -> Unit,
+    onThumbnailCached: (Wallpaper, String?) -> Unit,
     onDismissError: () -> Unit,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val gridState = rememberLazyStaggeredGridState()
 
     val countBadge = when {
         uiState.totalCount == 0 -> null
         uiState.hasActiveFilters -> "${uiState.wallpapers.size} / ${uiState.totalCount}"
-        else -> "${uiState.totalCount} walls"
+        else -> "${uiState.totalCount}"
     }
 
     Scaffold(
@@ -100,6 +108,8 @@ fun HomeScreen(
                 onRefreshClick = onRefresh,
                 sortRecentFirst = uiState.sortRecentFirst,
                 onToggleSortClick = onToggleSortRecent,
+                isSearchActive = uiState.isSearchExpanded,
+                onSearchToggleClick = onToggleSearchExpanded,
             )
         },
     ) { innerPadding ->
@@ -112,6 +122,7 @@ fun HomeScreen(
         ) {
             LazyVerticalStaggeredGrid(
                 columns = StaggeredGridCells.Fixed(2),
+                state = gridState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = 14.dp,
@@ -123,22 +134,41 @@ fun HomeScreen(
                 verticalItemSpacing = 12.dp,
             ) {
                 item(span = StaggeredGridItemSpan.FullLine, key = "search-bar") {
-                    ExpressiveSearchBar(
-                        query = uiState.searchQuery,
-                        onQueryChange = onSearchQueryChange,
-                        onClearClick = onClearSearch,
-                        modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
-                    )
+                    AnimatedVisibility(
+                        visible = uiState.isSearchExpanded,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically(),
+                    ) {
+                        ExpressiveSearchBar(
+                            query = uiState.searchQuery,
+                            onQueryChange = onSearchQueryChange,
+                            onClearClick = onClearSearch,
+                            modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
+                        )
+                    }
                 }
 
                 if (uiState.albums.isNotEmpty()) {
-                    item(span = StaggeredGridItemSpan.FullLine, key = "album-filter-row") {
-                        AlbumFilterRow(
-                            albums = uiState.albums,
-                            selectedAlbumId = uiState.selectedAlbumId,
-                            onSelectAlbum = onSelectAlbum,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
+                    item(span = StaggeredGridItemSpan.FullLine, key = "source-switcher-row") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SourceSwitcherPill(
+                                albums = uiState.albums,
+                                selectedAlbumId = uiState.selectedAlbumId,
+                                onSelectAlbum = onSelectAlbum,
+                            )
+                            AlbumFilterRow(
+                                albums = uiState.albums,
+                                selectedAlbumId = uiState.selectedAlbumId,
+                                onSelectAlbum = onSelectAlbum,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
 
@@ -203,9 +233,11 @@ fun HomeScreen(
                             WallpaperCard(
                                 wallpaper = wallpaper,
                                 imageLoader = thumbnailImageLoader,
+                                isFastScrolling = gridState.isScrollInProgress,
                                 onClick = { onWallpaperClick(wallpaper.id) },
                                 onToggleFavorite = { onToggleFavorite(wallpaper.id) },
                                 onExpiredLink = onExpiredLink,
+                                onThumbnailCached = { key -> onThumbnailCached(wallpaper, key) },
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = animatedVisibilityScope,
                             )
@@ -319,9 +351,9 @@ private fun EmptyAlbumState(
         Text(
             text = when {
                 searchQuery.isNotBlank() ->
-                    "No wallpapers matched \"$searchQuery\". Try keywords like 4K, QHD, portrait, or an album name."
+                    "No wallpapers matched \"$searchQuery\". Try keywords like AMOLED, 4K, QHD, portrait, or an album name."
                 hasActiveFilters ->
-                    "Try switching album or resolution chips to view more wallpapers."
+                    "Try switching sources or resolution chips to view more wallpapers."
                 else ->
                     "Pull down or tap refresh to sync your shared Google Photos albums."
             },

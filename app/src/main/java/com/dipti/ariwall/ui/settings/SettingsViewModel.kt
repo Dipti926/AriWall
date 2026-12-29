@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 data class SettingsUiState(
     val albums: List<WallpaperAlbum> = emptyList(),
     val dynamicColorEnabled: Boolean = false,
+    val trueOledDarkEnabled: Boolean = true,
     val lastSyncedAtMs: Long? = null,
     val totalWallpapers: Int = 0,
     val galleryFolderName: String = UserSettings.DEFAULT_GALLERY_FOLDER,
@@ -58,6 +59,7 @@ class SettingsViewModel(
                     current.copy(
                         albums = albums,
                         dynamicColorEnabled = settings.dynamicColorEnabled,
+                        trueOledDarkEnabled = settings.trueOledDarkEnabled,
                         lastSyncedAtMs = settings.lastSyncedAtMs,
                         totalWallpapers = enabledCount,
                         galleryFolderName = settings.galleryFolderName,
@@ -199,6 +201,12 @@ class SettingsViewModel(
     fun toggleDynamicColor(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.updateDynamicColorEnabled(enabled)
+        }
+    }
+
+    fun toggleTrueOledDark(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.updateTrueOledDarkEnabled(enabled)
         }
     }
 
