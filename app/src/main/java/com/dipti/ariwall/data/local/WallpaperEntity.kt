@@ -33,6 +33,10 @@ data class WallpaperEntity(
     val title: String = "",
     @ColumnInfo(name = "resolution_label")
     val resolutionLabel: String = "",
+    @ColumnInfo(name = "category_tags")
+    val categoryTags: String = "",
+    @ColumnInfo(name = "darkness_score")
+    val darknessScore: Float = -1f,
 )
 
 fun WallpaperEntity.toDomain(): Wallpaper = Wallpaper(
@@ -50,4 +54,6 @@ fun WallpaperEntity.toDomain(): Wallpaper = Wallpaper(
     albumName = albumName,
     title = title,
     resolutionLabel = resolutionLabel,
+    categoryTags = categoryTags,
+    darknessScore = darknessScore,
 )

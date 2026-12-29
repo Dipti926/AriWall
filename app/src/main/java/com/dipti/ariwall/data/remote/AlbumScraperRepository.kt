@@ -11,6 +11,7 @@ import com.dipti.ariwall.domain.model.AlbumSyncResult
 import com.dipti.ariwall.domain.model.MultiAlbumSyncResult
 import com.dipti.ariwall.domain.model.Wallpaper
 import com.dipti.ariwall.domain.model.WallpaperAlbum
+import com.dipti.ariwall.domain.model.WallpaperCategorizer
 import com.dipti.ariwall.domain.model.computeResolutionLabel
 import com.dipti.ariwall.domain.repository.WallpaperRepository
 import kotlinx.coroutines.Dispatchers
@@ -86,6 +87,26 @@ class AlbumScraperRepository(
         }
     }
 
+    override suspend fun syncIfStale(maxAgeMs: Long): Boolean {
+        return withContext(Dispatchers.IO) {
+            ensureDefaultAlbumsSeeded()
+            val enabledAlbums = wallpaperAlbumDao.getEnabled()
+            if (enabledAlbums.isEmpty()) return@withContext false
+
+            val now = clockMs()
+            val needsSync = enabledAlbums.any { album ->
+                val lastSynced = album.lastSyncedAtMs
+                lastSynced == null || album.itemCount == 0 || (now - lastSynced) >= maxAgeMs
+            }
+
+            if (!needsSync) {
+                false
+            } else {
+                syncAllEnabledAlbums().succeededAlbums > 0
+            }
+        }
+    }
+
     override suspend fun syncAlbum(urlOverride: String?): Result<AlbumSyncResult> {
         return withContext(Dispatchers.IO) {
             ensureDefaultAlbumsSeeded()
@@ -145,7 +166,7 @@ class AlbumScraperRepository(
                     )
                 }
 
-                // Fetch & parse all enabled albums concurrently for fast syncing
+                // Fetch & parse all enabled albums concurrently
                 val fetchResults = coroutineScope {
                     enabledAlbums.map { album ->
                         async {
@@ -159,28 +180,11 @@ class AlbumScraperRepository(
                 var totalStored = 0
                 val failedAlbums = mutableListOf<Pair<String, String>>()
 
-                // Persist sequentially in sortOrder so cross-album dedup is deterministic
-                // and a failed album never erases its cached wallpapers.
                 for ((album, result) in fetchResults) {
                     result
-                        .onSuccess { (resolvedUrl, parsedAlbum) ->
+                        .onSuccess { (_, parsedAlbum) ->
                             val entities = parsedAlbum.items.map { item ->
-                                WallpaperEntity(
-                                    id = item.id,
-                                    baseUrl = item.baseUrl,
-                                    thumbnailUrl = item.thumbnailUrl,
-                                    originalUrl = item.originalUrl,
-                                    width = item.width,
-                                    height = item.height,
-                                    createdAtMs = item.createdAtMs,
-                                    addedAtMs = item.addedAtMs,
-                                    sortOrder = item.sortOrder,
-                                    isFavorite = false,
-                                    albumId = album.id,
-                                    albumName = album.name,
-                                    title = item.title,
-                                    resolutionLabel = item.resolutionLabel,
-                                )
+                                item.toEntity(album.id, album.name)
                             }
                             val storedCount = wallpaperDao.replaceAlbumItemsPreservingFavorites(
                                 albumId = album.id,
@@ -193,13 +197,6 @@ class AlbumScraperRepository(
                             )
                             succeeded++
                             totalStored += storedCount
-                            if (album.sortOrder == 0) {
-                                preferencesRepository.updateSyncMetadata(
-                                    syncedAtMs = syncedAtMs,
-                                    albumTitle = parsedAlbum.title ?: album.name,
-                                    albumUrl = album.url,
-                                )
-                            }
                         }
                         .onFailure { error ->
                             val msg = error.message ?: "Failed to sync album"
@@ -265,22 +262,7 @@ class AlbumScraperRepository(
                 wallpaperAlbumDao.upsert(newEntity)
 
                 val entities = parsedAlbum.items.map { item ->
-                    WallpaperEntity(
-                        id = item.id,
-                        baseUrl = item.baseUrl,
-                        thumbnailUrl = item.thumbnailUrl,
-                        originalUrl = item.originalUrl,
-                        width = item.width,
-                        height = item.height,
-                        createdAtMs = item.createdAtMs,
-                        addedAtMs = item.addedAtMs,
-                        sortOrder = item.sortOrder,
-                        isFavorite = false,
-                        albumId = newEntity.id,
-                        albumName = newEntity.name,
-                        title = item.title,
-                        resolutionLabel = item.resolutionLabel,
-                    )
+                    item.toEntity(newEntity.id, newEntity.name)
                 }
 
                 val storedCount = wallpaperDao.replaceAlbumItemsPreservingFavorites(
@@ -344,11 +326,22 @@ class AlbumScraperRepository(
             val nextLabel = existing.resolutionLabel.ifBlank {
                 computeResolutionLabel(nextWidth, nextHeight)
             }
+            val nextTags = WallpaperCategorizer.encodeTags(
+                WallpaperCategorizer.classify(
+                    title = nextTitle,
+                    albumName = existing.albumName,
+                    width = nextWidth,
+                    height = nextHeight,
+                    resolutionLabel = nextLabel,
+                    darknessScore = existing.darknessScore,
+                )
+            )
             if (
                 nextWidth != existing.width ||
                 nextHeight != existing.height ||
                 nextTitle != existing.title ||
-                nextLabel != existing.resolutionLabel
+                nextLabel != existing.resolutionLabel ||
+                nextTags != existing.categoryTags
             ) {
                 wallpaperDao.updateDimensionsAndTitle(
                     id = wallpaperId,
@@ -356,8 +349,31 @@ class AlbumScraperRepository(
                     height = nextHeight,
                     resolutionLabel = nextLabel,
                     title = nextTitle,
+                    categoryTags = nextTags,
                 )
             }
+        }
+    }
+
+    override suspend fun updateDarknessScore(wallpaperId: String, darknessScore: Float) {
+        withContext(Dispatchers.IO) {
+            val existing = wallpaperDao.getById(wallpaperId) ?: return@withContext
+            val clamped = darknessScore.coerceIn(0f, 1f)
+            val tags = WallpaperCategorizer.encodeTags(
+                WallpaperCategorizer.classify(
+                    title = existing.title,
+                    albumName = existing.albumName,
+                    width = existing.width,
+                    height = existing.height,
+                    resolutionLabel = existing.resolutionLabel,
+                    darknessScore = clamped,
+                )
+            )
+            wallpaperDao.updateCategoryAnalysis(
+                id = wallpaperId,
+                darknessScore = clamped,
+                categoryTags = tags,
+            )
         }
     }
 
@@ -392,22 +408,7 @@ class AlbumScraperRepository(
         return runCatching {
             val (resolvedUrl, parsedAlbum) = fetchAndParse(album.url)
             val entities = parsedAlbum.items.map { item ->
-                WallpaperEntity(
-                    id = item.id,
-                    baseUrl = item.baseUrl,
-                    thumbnailUrl = item.thumbnailUrl,
-                    originalUrl = item.originalUrl,
-                    width = item.width,
-                    height = item.height,
-                    createdAtMs = item.createdAtMs,
-                    addedAtMs = item.addedAtMs,
-                    sortOrder = item.sortOrder,
-                    isFavorite = false,
-                    albumId = album.id,
-                    albumName = album.name,
-                    title = item.title,
-                    resolutionLabel = item.resolutionLabel,
-                )
+                item.toEntity(album.id, album.name)
             }
 
             val storedCount = wallpaperDao.replaceAlbumItemsPreservingFavorites(
@@ -435,6 +436,37 @@ class AlbumScraperRepository(
                 wallpaperAlbumDao.updateSyncError(album.id, error.message ?: "Failed to sync album")
             }
         }
+    }
+
+    private fun ParsedAlbumItem.toEntity(albumId: String, albumName: String): WallpaperEntity {
+        val tags = WallpaperCategorizer.encodeTags(
+            WallpaperCategorizer.classify(
+                title = title,
+                albumName = albumName,
+                width = width,
+                height = height,
+                resolutionLabel = resolutionLabel,
+                darknessScore = -1f,
+            )
+        )
+        return WallpaperEntity(
+            id = id,
+            baseUrl = baseUrl,
+            thumbnailUrl = thumbnailUrl,
+            originalUrl = originalUrl,
+            width = width,
+            height = height,
+            createdAtMs = createdAtMs,
+            addedAtMs = addedAtMs,
+            sortOrder = sortOrder,
+            isFavorite = false,
+            albumId = albumId,
+            albumName = albumName,
+            title = title,
+            resolutionLabel = resolutionLabel,
+            categoryTags = tags,
+            darknessScore = -1f,
+        )
     }
 
     private fun fetchAndParse(rawUrl: String): Pair<String, ParsedAlbum> {

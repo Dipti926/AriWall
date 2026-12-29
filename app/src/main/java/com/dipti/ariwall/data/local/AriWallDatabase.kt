@@ -10,7 +10,7 @@ import com.dipti.ariwall.domain.model.WallpaperAlbum
 
 @Database(
     entities = [WallpaperEntity::class, WallpaperAlbumEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class AriWallDatabase : RoomDatabase() {
@@ -95,13 +95,37 @@ abstract class AriWallDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val album3Id = WallpaperAlbum.DEFAULT_ALBUM_3_ID
+                val album3Name = WallpaperAlbum.DEFAULT_ALBUM_3_NAME
+                val album3Url = WallpaperAlbum.DEFAULT_ALBUM_3_URL
+
+                db.execSQL(
+                    """
+                    INSERT OR IGNORE INTO `wallpaper_albums`
+                        (`id`, `name`, `url`, `is_enabled`, `is_default`, `sort_order`, `last_synced_at_ms`, `item_count`, `last_error`)
+                    VALUES
+                        ('$album3Id', '$album3Name', '$album3Url', 1, 1, 2, NULL, 0, NULL)
+                    """.trimIndent()
+                )
+
+                db.execSQL(
+                    "ALTER TABLE `wallpapers` ADD COLUMN `category_tags` TEXT NOT NULL DEFAULT ''"
+                )
+                db.execSQL(
+                    "ALTER TABLE `wallpapers` ADD COLUMN `darkness_score` REAL NOT NULL DEFAULT -1.0"
+                )
+            }
+        }
+
         fun create(context: Context): AriWallDatabase {
             return Room.databaseBuilder(
                 context.applicationContext,
                 AriWallDatabase::class.java,
                 DB_NAME,
             )
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
         }

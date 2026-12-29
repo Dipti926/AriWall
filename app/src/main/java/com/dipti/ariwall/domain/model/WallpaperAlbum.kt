@@ -20,6 +20,10 @@ data class WallpaperAlbum(
         const val DEFAULT_ALBUM_2_NAME = "D O M Â"
         const val DEFAULT_ALBUM_2_URL = "https://goo.gl/photos/eL5Fqb7Q5LhEk3eR9"
 
+        const val DEFAULT_ALBUM_3_ID = "album_default_3"
+        const val DEFAULT_ALBUM_3_NAME = "Wallpaper Zone"
+        const val DEFAULT_ALBUM_3_URL = "https://photos.app.goo.gl/1rM89NyrsVxUTjCv2"
+
         fun defaults(): List<WallpaperAlbum> = listOf(
             WallpaperAlbum(
                 id = DEFAULT_ALBUM_1_ID,
@@ -36,6 +40,14 @@ data class WallpaperAlbum(
                 isEnabled = true,
                 isDefault = true,
                 sortOrder = 1,
+            ),
+            WallpaperAlbum(
+                id = DEFAULT_ALBUM_3_ID,
+                name = DEFAULT_ALBUM_3_NAME,
+                url = DEFAULT_ALBUM_3_URL,
+                isEnabled = true,
+                isDefault = true,
+                sortOrder = 2,
             ),
         )
     }

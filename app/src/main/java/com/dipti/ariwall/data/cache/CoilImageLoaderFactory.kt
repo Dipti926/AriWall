@@ -6,6 +6,7 @@ import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.CachePolicy
+import coil3.request.allowHardware
 import coil3.request.crossfade
 import com.dipti.ariwall.domain.usecase.CacheMaintenanceGateway
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +43,8 @@ class CoilImageLoaderFactory(
                     .maxSizeBytes(THUMBNAILS_DISK_CACHE_BYTES)
                     .build()
             }
+            // Hardware bitmaps give GPU-backed rendering with lower RAM/CPU draw on grids
+            .allowHardware(true)
             .memoryCachePolicy(CachePolicy.ENABLED)
             .diskCachePolicy(CachePolicy.ENABLED)
             .crossfade(true)

@@ -2,6 +2,7 @@ package com.dipti.ariwall.domain.usecase
 
 import com.dipti.ariwall.domain.model.ResolutionFilter
 import com.dipti.ariwall.domain.model.Wallpaper
+import com.dipti.ariwall.domain.model.WallpaperCategory
 import com.dipti.ariwall.domain.model.WallpaperFilter
 import com.dipti.ariwall.domain.repository.WallpaperRepository
 import kotlinx.coroutines.flow.Flow
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.map
 data class WallpaperQuery(
     val searchQuery: String = "",
     val albumId: String? = null,
+    val category: WallpaperCategory? = null,
     val resolutionFilter: ResolutionFilter = ResolutionFilter.ALL,
     val sortRecentFirst: Boolean = false,
 )
@@ -42,12 +44,18 @@ class GetWallpapersUseCase(
                 deduplicated
             }
 
+            val byCategory = if (query.category != null) {
+                byAlbum.filter { query.category in it.categories }
+            } else {
+                byAlbum
+            }
+
             val byResolution = when (query.resolutionFilter) {
-                ResolutionFilter.ALL -> byAlbum
-                ResolutionFilter.UHD_4K -> byAlbum.filter { it.effectiveResolutionLabel == "4K" }
-                ResolutionFilter.QHD_2K -> byAlbum.filter { it.effectiveResolutionLabel == "2K / QHD" }
-                ResolutionFilter.FULL_HD -> byAlbum.filter { it.effectiveResolutionLabel == "FHD" }
-                ResolutionFilter.PORTRAIT_ONLY -> byAlbum.filter {
+                ResolutionFilter.ALL -> byCategory
+                ResolutionFilter.UHD_4K -> byCategory.filter { it.effectiveResolutionLabel == "4K" }
+                ResolutionFilter.QHD_2K -> byCategory.filter { it.effectiveResolutionLabel == "2K / QHD" }
+                ResolutionFilter.FULL_HD -> byCategory.filter { it.effectiveResolutionLabel == "FHD" }
+                ResolutionFilter.PORTRAIT_ONLY -> byCategory.filter {
                     it.isPortrait || (it.width == 0 && it.height == 0)
                 }
             }
@@ -82,6 +90,11 @@ class GetWallpapersUseCase(
             if (wallpaper.albumName.isNotBlank()) parts.add(wallpaper.albumName.lowercase())
             if (wallpaper.title.isNotBlank()) parts.add(wallpaper.title.lowercase())
 
+            wallpaper.categories.forEach { category ->
+                parts.add(category.title.lowercase())
+                parts.add(category.id.replace('_', ' '))
+            }
+
             if (wallpaper.width > 0 && wallpaper.height > 0) {
                 parts.add("${wallpaper.width}x${wallpaper.height}")
                 parts.add("${wallpaper.width}×${wallpaper.height}")
@@ -89,7 +102,7 @@ class GetWallpapersUseCase(
 
             when {
                 wallpaper.isPortrait -> parts.add("portrait vertical phone tall")
-                wallpaper.isLandscape -> parts.add("landscape horizontal wide desktop")
+                wallpaper.isLandscape -> parts.add("landscape horizontal wide widescreen desktop")
                 wallpaper.isSquare -> parts.add("square")
             }
 

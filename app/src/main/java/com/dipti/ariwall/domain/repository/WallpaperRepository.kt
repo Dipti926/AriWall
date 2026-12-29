@@ -18,6 +18,7 @@ interface WallpaperRepository {
     suspend fun syncAlbum(urlOverride: String? = null): Result<AlbumSyncResult>
     suspend fun syncAllEnabledAlbums(): MultiAlbumSyncResult
     suspend fun syncSingleAlbum(albumId: String): Result<AlbumSyncResult>
+    suspend fun syncIfStale(maxAgeMs: Long = DEFAULT_STALE_INTERVAL_MS): Boolean
 
     suspend fun addAlbum(name: String, url: String): Result<WallpaperAlbum>
     suspend fun renameAlbum(albumId: String, newName: String)
@@ -32,6 +33,12 @@ interface WallpaperRepository {
         title: String?,
     )
 
+    suspend fun updateDarknessScore(wallpaperId: String, darknessScore: Float)
+
     suspend fun refreshIfLinkExpired(httpCode: Int): Boolean
     suspend fun toggleFavorite(id: String)
+
+    companion object {
+        const val DEFAULT_STALE_INTERVAL_MS = 24L * 60L * 60L * 1000L
+    }
 }

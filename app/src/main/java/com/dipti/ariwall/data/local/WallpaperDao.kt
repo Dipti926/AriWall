@@ -1,10 +1,19 @@
 package com.dipti.ariwall.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import com.dipti.ariwall.domain.model.WallpaperCategorizer
 import kotlinx.coroutines.flow.Flow
+
+data class CachedDarknessScore(
+    @ColumnInfo(name = "base_url")
+    val baseUrl: String,
+    @ColumnInfo(name = "darkness_score")
+    val darknessScore: Float,
+)
 
 @Dao
 interface WallpaperDao {
@@ -37,6 +46,9 @@ interface WallpaperDao {
     @Query("SELECT base_url FROM wallpapers WHERE is_favorite = 1")
     suspend fun getFavoriteBaseUrls(): List<String>
 
+    @Query("SELECT base_url, darkness_score FROM wallpapers WHERE darkness_score >= 0")
+    suspend fun getAnalyzedDarknessScores(): List<CachedDarknessScore>
+
     @Query("SELECT base_url FROM wallpapers WHERE album_id != :albumId")
     suspend fun getBaseUrlsExcludingAlbum(albumId: String): List<String>
 
@@ -52,7 +64,8 @@ interface WallpaperDao {
         SET width = :width,
             height = :height,
             resolution_label = :resolutionLabel,
-            title = :title
+            title = :title,
+            category_tags = :categoryTags
         WHERE id = :id
         """
     )
@@ -62,6 +75,21 @@ interface WallpaperDao {
         height: Int,
         resolutionLabel: String,
         title: String,
+        categoryTags: String,
+    )
+
+    @Query(
+        """
+        UPDATE wallpapers
+        SET darkness_score = :darknessScore,
+            category_tags = :categoryTags
+        WHERE id = :id
+        """
+    )
+    suspend fun updateCategoryAnalysis(
+        id: String,
+        darknessScore: Float,
+        categoryTags: String,
     )
 
     @Query("DELETE FROM wallpapers WHERE album_id = :albumId")
@@ -92,6 +120,7 @@ interface WallpaperDao {
     ): Int {
         val favoriteIds = getFavoriteIds().toSet()
         val favoriteBaseUrls = getFavoriteBaseUrls().toSet()
+        val darknessByBaseUrl = getAnalyzedDarknessScores().associate { it.baseUrl to it.darknessScore }
         val existingOtherBaseUrls = getBaseUrlsExcludingAlbum(albumId).toSet()
 
         deleteByAlbumId(albumId)
@@ -101,7 +130,22 @@ interface WallpaperDao {
             .filter { it.baseUrl !in existingOtherBaseUrls }
             .map { item ->
                 val wasFavorite = item.id in favoriteIds || item.baseUrl in favoriteBaseUrls
-                if (wasFavorite) item.copy(isFavorite = true) else item
+                val preservedDarkness = darknessByBaseUrl[item.baseUrl] ?: item.darknessScore
+                val computedTags = WallpaperCategorizer.encodeTags(
+                    WallpaperCategorizer.classify(
+                        title = item.title,
+                        albumName = item.albumName,
+                        width = item.width,
+                        height = item.height,
+                        resolutionLabel = item.resolutionLabel,
+                        darknessScore = preservedDarkness,
+                    )
+                )
+                item.copy(
+                    isFavorite = wasFavorite,
+                    darknessScore = preservedDarkness,
+                    categoryTags = computedTags,
+                )
             }
 
         upsertAll(merged)

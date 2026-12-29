@@ -3,6 +3,7 @@ package com.dipti.ariwall.di
 import android.content.Context
 import com.dipti.ariwall.data.cache.CoilImageLoaderFactory
 import com.dipti.ariwall.data.cache.OriginalImageCache
+import com.dipti.ariwall.data.cache.ThumbnailPaletteAnalyzer
 import com.dipti.ariwall.data.local.AriWallDatabase
 import com.dipti.ariwall.data.local.UserPreferencesRepository
 import com.dipti.ariwall.data.media.MediaStoreSaver
@@ -59,6 +60,13 @@ class AppContainer(context: Context) {
             wallpaperDao = database.wallpaperDao(),
             wallpaperAlbumDao = database.wallpaperAlbumDao(),
             preferencesRepository = userPreferencesRepository,
+        )
+    }
+
+    val thumbnailPaletteAnalyzer: ThumbnailPaletteAnalyzer by lazy {
+        ThumbnailPaletteAnalyzer(
+            thumbnailImageLoader = imageLoaderFactory.thumbnailImageLoader,
+            wallpaperRepository = wallpaperRepository,
         )
     }
 

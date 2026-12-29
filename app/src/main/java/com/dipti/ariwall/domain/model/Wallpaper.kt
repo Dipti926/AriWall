@@ -15,6 +15,8 @@ data class Wallpaper(
     val albumName: String = WallpaperAlbum.DEFAULT_ALBUM_1_NAME,
     val title: String = "",
     val resolutionLabel: String = "",
+    val categoryTags: String = "",
+    val darknessScore: Float = -1f,
 ) {
     val isPortrait: Boolean
         get() = height > width
@@ -37,4 +39,21 @@ data class Wallpaper(
 
     val effectiveResolutionLabel: String
         get() = resolutionLabel.ifBlank { computeResolutionLabel(width, height) }
+
+    val categories: Set<WallpaperCategory>
+        get() {
+            val decoded = WallpaperCategorizer.decodeTags(categoryTags)
+            return if (decoded.isNotEmpty()) {
+                decoded
+            } else {
+                WallpaperCategorizer.classify(
+                    title = title,
+                    albumName = albumName,
+                    width = width,
+                    height = height,
+                    resolutionLabel = effectiveResolutionLabel,
+                    darknessScore = darknessScore,
+                ).toSet()
+            }
+        }
 }

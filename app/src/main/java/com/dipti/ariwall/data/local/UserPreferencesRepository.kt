@@ -47,6 +47,8 @@ class UserPreferencesRepository(
                 albumUrl = prefs[KEY_ALBUM_URL]?.takeIf { it.isNotBlank() }
                     ?: UserSettings.DEFAULT_ALBUM_URL,
                 dynamicColorEnabled = prefs[KEY_DYNAMIC_COLOR] ?: false,
+                trueOledDarkEnabled = prefs[KEY_TRUE_OLED_DARK] ?: true,
+                selectedSourceAlbumId = prefs[KEY_SELECTED_SOURCE_ALBUM_ID]?.takeIf { it.isNotBlank() },
                 lastSyncedAtMs = prefs[KEY_LAST_SYNCED_AT_MS],
                 albumTitle = prefs[KEY_ALBUM_TITLE]?.takeIf { it.isNotBlank() },
                 galleryFolderName = UserSettings.DEFAULT_GALLERY_FOLDER,
@@ -64,6 +66,22 @@ class UserPreferencesRepository(
     suspend fun updateDynamicColorEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_DYNAMIC_COLOR] = enabled
+        }
+    }
+
+    suspend fun updateTrueOledDarkEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_TRUE_OLED_DARK] = enabled
+        }
+    }
+
+    suspend fun updateSelectedSourceAlbumId(albumId: String?) {
+        dataStore.edit { prefs ->
+            if (albumId.isNullOrBlank()) {
+                prefs.remove(KEY_SELECTED_SOURCE_ALBUM_ID)
+            } else {
+                prefs[KEY_SELECTED_SOURCE_ALBUM_ID] = albumId.trim()
+            }
         }
     }
 
@@ -88,6 +106,8 @@ class UserPreferencesRepository(
     private companion object {
         val KEY_ALBUM_URL = stringPreferencesKey("album_url")
         val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color_enabled")
+        val KEY_TRUE_OLED_DARK = booleanPreferencesKey("true_oled_dark_enabled")
+        val KEY_SELECTED_SOURCE_ALBUM_ID = stringPreferencesKey("selected_source_album_id")
         val KEY_LAST_SYNCED_AT_MS = longPreferencesKey("last_synced_at_ms")
         val KEY_ALBUM_TITLE = stringPreferencesKey("album_title")
     }
