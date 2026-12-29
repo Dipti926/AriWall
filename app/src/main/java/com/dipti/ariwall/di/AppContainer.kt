@@ -57,6 +57,7 @@ class AppContainer(context: Context) {
         AlbumScraperRepository(
             okHttpClient = okHttpClient,
             wallpaperDao = database.wallpaperDao(),
+            wallpaperAlbumDao = database.wallpaperAlbumDao(),
             preferencesRepository = userPreferencesRepository,
         )
     }

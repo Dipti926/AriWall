@@ -12,6 +12,16 @@ interface WallpaperDao {
     @Query("SELECT * FROM wallpapers ORDER BY sort_order ASC")
     fun observeAll(): Flow<List<WallpaperEntity>>
 
+    @Query(
+        """
+        SELECT w.* FROM wallpapers w
+        INNER JOIN wallpaper_albums a ON w.album_id = a.id
+        WHERE a.is_enabled = 1
+        ORDER BY a.sort_order ASC, w.sort_order ASC
+        """
+    )
+    fun observeEnabled(): Flow<List<WallpaperEntity>>
+
     @Query("SELECT * FROM wallpapers WHERE is_favorite = 1 ORDER BY sort_order ASC")
     fun observeFavorites(): Flow<List<WallpaperEntity>>
 
@@ -27,8 +37,35 @@ interface WallpaperDao {
     @Query("SELECT base_url FROM wallpapers WHERE is_favorite = 1")
     suspend fun getFavoriteBaseUrls(): List<String>
 
+    @Query("SELECT base_url FROM wallpapers WHERE album_id != :albumId")
+    suspend fun getBaseUrlsExcludingAlbum(albumId: String): List<String>
+
     @Query("UPDATE wallpapers SET is_favorite = :isFavorite WHERE id = :id")
     suspend fun setFavorite(id: String, isFavorite: Boolean)
+
+    @Query("UPDATE wallpapers SET album_name = :newName WHERE album_id = :albumId")
+    suspend fun updateAlbumNameForAlbum(albumId: String, newName: String)
+
+    @Query(
+        """
+        UPDATE wallpapers
+        SET width = :width,
+            height = :height,
+            resolution_label = :resolutionLabel,
+            title = :title
+        WHERE id = :id
+        """
+    )
+    suspend fun updateDimensionsAndTitle(
+        id: String,
+        width: Int,
+        height: Int,
+        resolutionLabel: String,
+        title: String,
+    )
+
+    @Query("DELETE FROM wallpapers WHERE album_id = :albumId")
+    suspend fun deleteByAlbumId(albumId: String)
 
     @Query("DELETE FROM wallpapers")
     suspend fun clearAll()
@@ -40,11 +77,34 @@ interface WallpaperDao {
     suspend fun replaceAlbumPreservingFavorites(freshItems: List<WallpaperEntity>) {
         val favoriteIds = getFavoriteIds().toSet()
         val favoriteBaseUrls = getFavoriteBaseUrls().toSet()
-        val merged = freshItems.map { item ->
+        val merged = freshItems.distinctBy { it.baseUrl }.map { item ->
             val wasFavorite = item.id in favoriteIds || item.baseUrl in favoriteBaseUrls
             if (wasFavorite) item.copy(isFavorite = true) else item
         }
         clearAll()
         upsertAll(merged)
+    }
+
+    @Transaction
+    suspend fun replaceAlbumItemsPreservingFavorites(
+        albumId: String,
+        freshItems: List<WallpaperEntity>,
+    ): Int {
+        val favoriteIds = getFavoriteIds().toSet()
+        val favoriteBaseUrls = getFavoriteBaseUrls().toSet()
+        val existingOtherBaseUrls = getBaseUrlsExcludingAlbum(albumId).toSet()
+
+        deleteByAlbumId(albumId)
+
+        val merged = freshItems
+            .distinctBy { it.baseUrl }
+            .filter { it.baseUrl !in existingOtherBaseUrls }
+            .map { item ->
+                val wasFavorite = item.id in favoriteIds || item.baseUrl in favoriteBaseUrls
+                if (wasFavorite) item.copy(isFavorite = true) else item
+            }
+
+        upsertAll(merged)
+        return merged.size
     }
 }

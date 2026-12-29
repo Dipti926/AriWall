@@ -40,6 +40,7 @@ class OriginalImageCache(
                 .get()
                 .build()
 
+            var suggestedTitle: String? = null
             val downloadedFile = okHttpClient.newCall(request).execute().use { response ->
                 if (response.code == 403 || response.code == 404) {
                     throw ExpiredImageUrlException(response.code)
@@ -49,6 +50,7 @@ class OriginalImageCache(
                 }
 
                 val body = response.body ?: throw IOException("Empty image response body")
+                suggestedTitle = parseTitleFromContentDisposition(response.header("Content-Disposition"))
                 val contentType = response.header("Content-Type")
                     ?.substringBefore(';')
                     ?.trim()
@@ -90,7 +92,7 @@ class OriginalImageCache(
             }
 
             enforceLruBudget()
-            inspectFile(downloadedFile)
+            inspectFile(downloadedFile, suggestedTitle)
         }
     }
 
@@ -105,7 +107,7 @@ class OriginalImageCache(
             }
     }
 
-    private fun inspectFile(file: File): OriginalImageInfo {
+    private fun inspectFile(file: File, suggestedTitle: String? = null): OriginalImageInfo {
         val bounds = BitmapFactory.Options().apply {
             inJustDecodeBounds = true
         }
@@ -120,7 +122,21 @@ class OriginalImageCache(
             height = bounds.outHeight.coerceAtLeast(0),
             sizeBytes = file.length(),
             mimeType = mimeType,
+            suggestedTitle = suggestedTitle,
         )
+    }
+
+    private fun parseTitleFromContentDisposition(header: String?): String? {
+        if (header.isNullOrBlank()) return null
+        val match = Regex("""filename="?([^";]+)"?""", RegexOption.IGNORE_CASE).find(header)
+        val rawName = match?.groupValues?.getOrNull(1)?.trim() ?: return null
+        val withoutExt = rawName.substringBeforeLast('.').trim()
+        return withoutExt
+            .replace('-', ' ')
+            .replace('_', ' ')
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+            .takeIf { it.length in 3..100 }
     }
 
     private fun enforceLruBudget() {

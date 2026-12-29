@@ -1,6 +1,8 @@
 package com.dipti.ariwall.data.remote
 
+import com.dipti.ariwall.domain.model.computeResolutionLabel
 import org.json.JSONArray
+import org.json.JSONObject
 import java.security.MessageDigest
 
 data class ParsedAlbumItem(
@@ -13,6 +15,8 @@ data class ParsedAlbumItem(
     val createdAtMs: Long,
     val addedAtMs: Long,
     val sortOrder: Int,
+    val title: String = "",
+    val resolutionLabel: String = "",
 )
 
 data class ParsedAlbum(
@@ -53,20 +57,55 @@ object GooglePhotosHtmlParser {
         """https://lh3\.googleusercontent\.com/[A-Za-z0-9_\-/]+(?:=[^"'\s<>\\)]*)?"""
     )
 
+    private val IMG_TAG_REGEX = Regex(
+        """<img\b[^>]*>""",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+    )
+
+    private val ALT_ATTR_REGEX = Regex(
+        """\balt=["']([^"']+)["']""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val SRC_ATTR_REGEX = Regex(
+        """\b(?:src|data-src)=["']([^"']+)["']""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val META_REFRESH_REGEX = Regex(
+        """<meta[^>]*http-equiv=["']refresh["'][^>]*content=["'][^"']*url\s*=\s*([^"'\s;>]+)[^"']*["']""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val OPAQUE_ID_REGEX = Regex("""^[A-Za-z0-9_\-]{18,}$""")
+    private val HEX_HASH_REGEX = Regex("""^[0-9a-f]{12,}$""", RegexOption.IGNORE_CASE)
+
+    fun extractMetaRefreshUrl(html: String): String? {
+        return META_REFRESH_REGEX.find(html)?.groupValues?.getOrNull(1)
+            ?.trim()
+            ?.trim('"', '\'')
+            ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+    }
+
     fun parse(html: String): ParsedAlbum {
         if (html.isBlank()) return ParsedAlbum(title = null, items = emptyList())
 
-        val structured = parseFromInitDataCallbacks(html)
+        val altMap = extractImgAltTextMap(html)
+
+        val structured = parseFromInitDataCallbacks(html, altMap)
         if (structured.items.isNotEmpty()) {
             return structured
         }
 
         val fallbackTitle = structured.title ?: extractMetaAlbumTitle(html)
-        val fallbackItems = parseFallbackUrls(html)
+        val fallbackItems = parseFallbackUrls(html, altMap)
         return ParsedAlbum(title = fallbackTitle, items = fallbackItems)
     }
 
-    internal fun parseFromInitDataCallbacks(html: String): ParsedAlbum {
+    internal fun parseFromInitDataCallbacks(
+        html: String,
+        altMap: Map<String, String> = emptyMap(),
+    ): ParsedAlbum {
         val dataArrays = extractInitDataCallbackArrays(html)
         val seenBaseUrls = LinkedHashSet<String>()
         val items = mutableListOf<ParsedAlbumItem>()
@@ -95,6 +134,10 @@ object GooglePhotosHtmlParser {
                 val mediaId = entry.optString(0).takeIf { it.isNotBlank() } ?: sha256Short(baseUrl)
                 val createdAtMs = entry.optLong(2, 0L).coerceAtLeast(0L)
                 val addedAtMs = entry.optLong(5, 0L).coerceAtLeast(0L)
+                val safeWidth = width.coerceAtLeast(0)
+                val safeHeight = height.coerceAtLeast(0)
+                val title = extractItemTitle(entry, baseUrl, altMap)
+                val resLabel = computeResolutionLabel(safeWidth, safeHeight)
 
                 items.add(
                     ParsedAlbumItem(
@@ -102,11 +145,13 @@ object GooglePhotosHtmlParser {
                         baseUrl = baseUrl,
                         thumbnailUrl = "$baseUrl$THUMBNAIL_SUFFIX",
                         originalUrl = "$baseUrl$ORIGINAL_SUFFIX",
-                        width = width.coerceAtLeast(0),
-                        height = height.coerceAtLeast(0),
+                        width = safeWidth,
+                        height = safeHeight,
                         createdAtMs = createdAtMs,
                         addedAtMs = addedAtMs,
                         sortOrder = items.size,
+                        title = title,
+                        resolutionLabel = resLabel,
                     )
                 )
             }
@@ -116,6 +161,75 @@ object GooglePhotosHtmlParser {
             title = albumTitle ?: extractMetaAlbumTitle(html),
             items = items,
         )
+    }
+
+    internal fun extractItemTitle(
+        entry: JSONArray,
+        baseUrl: String,
+        altMap: Map<String, String>,
+    ): String {
+        // Check trailing metadata dictionary / extra string fields where Google Photos places captions or filenames
+        for (idx in 9 until entry.length()) {
+            val element = entry.opt(idx) ?: continue
+            when (element) {
+                is String -> sanitizeCandidateTitle(element)?.let { return it }
+                is JSONObject -> {
+                    val keys = element.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val value = element.opt(key)
+                        if (value is String) {
+                            sanitizeCandidateTitle(value)?.let { return it }
+                        } else if (value is JSONArray) {
+                            extractReadableString(value)?.let { return it }
+                        }
+                    }
+                }
+                is JSONArray -> {
+                    extractReadableString(element)?.let { return it }
+                }
+            }
+        }
+        return altMap[baseUrl].orEmpty()
+    }
+
+    private fun extractReadableString(array: JSONArray): String? {
+        for (i in 0 until array.length()) {
+            val value = array.opt(i)
+            if (value is String) {
+                sanitizeCandidateTitle(value)?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun sanitizeCandidateTitle(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.length < 3 || trimmed.length > 120) return null
+        if (trimmed == "null") return null
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) return null
+        if (trimmed.startsWith("AF1Qip")) return null
+        if (OPAQUE_ID_REGEX.matches(trimmed) && !trimmed.contains(' ') && !trimmed.contains('.')) return null
+        if (HEX_HASH_REGEX.matches(trimmed)) return null
+        if (trimmed.all { it.isDigit() }) return null
+        return trimmed
+    }
+
+    private fun extractImgAltTextMap(html: String): Map<String, String> {
+        val map = mutableMapOf<String, String>()
+        for (match in IMG_TAG_REGEX.findAll(html)) {
+            val tag = match.value
+            val alt = ALT_ATTR_REGEX.find(tag)?.groupValues?.getOrNull(1)?.trim() ?: continue
+            if (alt.isBlank() || alt.equals("Photo", ignoreCase = true) || alt.equals("Image", ignoreCase = true)) {
+                continue
+            }
+            val src = SRC_ATTR_REGEX.find(tag)?.groupValues?.getOrNull(1) ?: continue
+            val normalizedBase = normalizeAndValidateBaseUrl(src, requirePwPath = false) ?: continue
+            sanitizeCandidateTitle(alt)?.let { cleaned ->
+                map.putIfAbsent(normalizedBase, cleaned)
+            }
+        }
+        return map
     }
 
     internal fun extractInitDataCallbackArrays(html: String): List<String> {
@@ -203,7 +317,10 @@ object GooglePhotosHtmlParser {
             ?.takeIf { it.isNotBlank() }
     }
 
-    internal fun parseFallbackUrls(html: String): List<ParsedAlbumItem> {
+    internal fun parseFallbackUrls(
+        html: String,
+        altMap: Map<String, String> = emptyMap(),
+    ): List<ParsedAlbumItem> {
         val scriptJoined = SCRIPT_BLOCK_REGEX.findAll(html)
             .joinToString("\n") { it.groupValues[1] }
         val searchSource = scriptJoined.ifBlank { html }
@@ -227,6 +344,8 @@ object GooglePhotosHtmlParser {
                 createdAtMs = 0L,
                 addedAtMs = 0L,
                 sortOrder = index,
+                title = altMap[baseUrl].orEmpty(),
+                resolutionLabel = "",
             )
         }
     }

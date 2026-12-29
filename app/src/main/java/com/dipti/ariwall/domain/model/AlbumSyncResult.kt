@@ -6,3 +6,11 @@ data class AlbumSyncResult(
     val syncedAtMs: Long,
     val resolvedUrl: String,
 )
+
+data class MultiAlbumSyncResult(
+    val totalAlbumsAttempted: Int,
+    val succeededAlbums: Int,
+    val failedAlbums: List<Pair<String, String>>,
+    val totalWallpapers: Int,
+    val syncedAtMs: Long,
+)

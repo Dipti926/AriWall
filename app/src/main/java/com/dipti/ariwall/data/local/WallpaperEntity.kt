@@ -4,6 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.dipti.ariwall.domain.model.Wallpaper
+import com.dipti.ariwall.domain.model.WallpaperAlbum
 
 @Entity(tableName = "wallpapers")
 data class WallpaperEntity(
@@ -25,6 +26,13 @@ data class WallpaperEntity(
     val sortOrder: Int,
     @ColumnInfo(name = "is_favorite")
     val isFavorite: Boolean,
+    @ColumnInfo(name = "album_id")
+    val albumId: String = WallpaperAlbum.DEFAULT_ALBUM_1_ID,
+    @ColumnInfo(name = "album_name")
+    val albumName: String = WallpaperAlbum.DEFAULT_ALBUM_1_NAME,
+    val title: String = "",
+    @ColumnInfo(name = "resolution_label")
+    val resolutionLabel: String = "",
 )
 
 fun WallpaperEntity.toDomain(): Wallpaper = Wallpaper(
@@ -38,4 +46,8 @@ fun WallpaperEntity.toDomain(): Wallpaper = Wallpaper(
     addedAtMs = addedAtMs,
     sortOrder = sortOrder,
     isFavorite = isFavorite,
+    albumId = albumId,
+    albumName = albumName,
+    title = title,
+    resolutionLabel = resolutionLabel,
 )

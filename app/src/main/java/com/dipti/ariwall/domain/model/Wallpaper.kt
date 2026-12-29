@@ -11,9 +11,19 @@ data class Wallpaper(
     val addedAtMs: Long,
     val sortOrder: Int,
     val isFavorite: Boolean,
+    val albumId: String = WallpaperAlbum.DEFAULT_ALBUM_1_ID,
+    val albumName: String = WallpaperAlbum.DEFAULT_ALBUM_1_NAME,
+    val title: String = "",
+    val resolutionLabel: String = "",
 ) {
     val isPortrait: Boolean
         get() = height > width
+
+    val isLandscape: Boolean
+        get() = width > height
+
+    val isSquare: Boolean
+        get() = width > 0 && width == height
 
     val aspectRatio: Float
         get() = if (width > 0 && height > 0) {
@@ -24,4 +34,7 @@ data class Wallpaper(
 
     val latestTimestampMs: Long
         get() = maxOf(addedAtMs, createdAtMs)
+
+    val effectiveResolutionLabel: String
+        get() = resolutionLabel.ifBlank { computeResolutionLabel(width, height) }
 }

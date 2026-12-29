@@ -9,6 +9,7 @@ data class OriginalImageInfo(
     val height: Int,
     val sizeBytes: Long,
     val mimeType: String,
+    val suggestedTitle: String? = null,
 ) {
     fun resolutionAndSizeLabel(): String {
         val resolution = if (width > 0 && height > 0) "$width × $height" else "Original"
