@@ -65,7 +65,17 @@ jobs:
 
       - name: Verify release APK signing certificate
         run: |
-          keytool -printcert -jarfile "dist/AriWall-${TAG}-release.apk" | grep -E "Owner:|SHA256:"
+          APKSIGNER="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "ERROR: apksigner not found in Android SDK build-tools."
+            exit 1
+          fi
+          CERT_OUT="$("$APKSIGNER" verify --print-certs "dist/AriWall-${TAG}-release.apk")"
+          echo "$CERT_OUT"
+          if ! echo "$CERT_OUT" | grep -q "CN=AriWall"; then
+            echo "ERROR: Release APK was not signed with the common AriWall release keystore!"
+            exit 1
+          fi
 
       - name: Upload APKs to GitHub Release
         env:
