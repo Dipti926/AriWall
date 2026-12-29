@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -16,6 +17,7 @@ val keystoreProperties = Properties().apply {
 
 val releaseKeystorePath = System.getenv("ARIWALL_KEYSTORE_PATH")
     ?: keystoreProperties.getProperty("storeFile")
+val releaseKeystoreBase64 = System.getenv("ARIWALL_KEYSTORE_BASE64")
 val releaseKeystorePassword = System.getenv("ARIWALL_KEYSTORE_PASSWORD")
     ?: keystoreProperties.getProperty("storePassword")
 val releaseKeyAlias = System.getenv("ARIWALL_KEY_ALIAS")
@@ -23,11 +25,41 @@ val releaseKeyAlias = System.getenv("ARIWALL_KEY_ALIAS")
 val releaseKeyPassword = System.getenv("ARIWALL_KEY_PASSWORD")
     ?: keystoreProperties.getProperty("keyPassword")
 
-val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank() &&
+val resolvedKeystoreFile = when {
+    !releaseKeystorePath.isNullOrBlank() -> {
+        val candidate = file(releaseKeystorePath)
+        if (candidate.isAbsolute) candidate else rootProject.file(releaseKeystorePath)
+    }
+    !releaseKeystoreBase64.isNullOrBlank() -> {
+        val decodedFile = layout.buildDirectory.file("tmp/signing/ariwall-release.jks").get().asFile
+        decodedFile.parentFile.mkdirs()
+        decodedFile.writeBytes(Base64.getDecoder().decode(releaseKeystoreBase64.trim()))
+        decodedFile
+    }
+    else -> null
+}
+
+val hasReleaseSigning = resolvedKeystoreFile != null &&
+    resolvedKeystoreFile.exists() &&
     !releaseKeystorePassword.isNullOrBlank() &&
     !releaseKeyAlias.isNullOrBlank() &&
-    !releaseKeyPassword.isNullOrBlank() &&
-    file(releaseKeystorePath).exists()
+    !releaseKeyPassword.isNullOrBlank()
+
+val requireReleaseSigning =
+    System.getenv("ARIWALL_REQUIRE_RELEASE_SIGNING")?.equals("true", ignoreCase = true) == true ||
+        System.getenv("CI")?.equals("true", ignoreCase = true) == true
+
+val buildingReleaseTask = gradle.startParameter.taskNames.any { task ->
+    task.contains("Release", ignoreCase = true)
+}
+
+if (requireReleaseSigning && buildingReleaseTask && !hasReleaseSigning) {
+    throw GradleException(
+        "Common release keystore is required for CI/release builds but missing. " +
+            "Set ARIWALL_KEYSTORE_PATH (or ARIWALL_KEYSTORE_BASE64), ARIWALL_KEYSTORE_PASSWORD, " +
+            "ARIWALL_KEY_ALIAS, and ARIWALL_KEY_PASSWORD."
+    )
+}
 
 android {
     namespace = "com.dipti.ariwall"
@@ -37,8 +69,8 @@ android {
         applicationId = "com.dipti.ariwall"
         minSdk = 29
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -46,7 +78,7 @@ android {
     signingConfigs {
         if (hasReleaseSigning) {
             create("release") {
-                storeFile = file(releaseKeystorePath!!)
+                storeFile = resolvedKeystoreFile
                 storePassword = releaseKeystorePassword
                 keyAlias = releaseKeyAlias
                 keyPassword = releaseKeyPassword
@@ -65,8 +97,7 @@ android {
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
-                // Falls back to debug signing so personal release APKs remain immediately installable
-                // when no private keystore is provided in the build environment.
+                // Local non-CI fallback so developers without the private keystore can still build.
                 signingConfigs.getByName("debug")
             }
             proguardFiles(
