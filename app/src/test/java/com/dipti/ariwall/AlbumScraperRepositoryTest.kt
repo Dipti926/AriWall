@@ -1,5 +1,6 @@
 package com.dipti.ariwall
 
+import com.dipti.ariwall.data.local.CachedDarknessScore
 import com.dipti.ariwall.data.local.SyncSettingsStore
 import com.dipti.ariwall.data.local.WallpaperAlbumDao
 import com.dipti.ariwall.data.local.WallpaperAlbumEntity
@@ -7,6 +8,7 @@ import com.dipti.ariwall.data.local.WallpaperDao
 import com.dipti.ariwall.data.local.WallpaperEntity
 import com.dipti.ariwall.data.remote.AlbumScraperRepository
 import com.dipti.ariwall.domain.model.UserSettings
+import com.dipti.ariwall.domain.repository.WallpaperRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -23,6 +25,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicInteger
 
 class AlbumScraperRepositoryTest {
 
@@ -30,6 +33,7 @@ class AlbumScraperRepositoryTest {
     private lateinit var fakeAlbumDao: FakeWallpaperAlbumDao
     private lateinit var fakeDao: FakeWallpaperDao
     private lateinit var fakeSettings: FakeSyncSettingsStore
+    private var fakeClockMs = 1_000_000_000L
     private lateinit var repository: AlbumScraperRepository
 
     @Before
@@ -39,12 +43,13 @@ class AlbumScraperRepositoryTest {
         fakeAlbumDao = FakeWallpaperAlbumDao()
         fakeDao = FakeWallpaperDao(fakeAlbumDao)
         fakeSettings = FakeSyncSettingsStore()
+        fakeClockMs = 1_000_000_000L
         repository = AlbumScraperRepository(
             okHttpClient = OkHttpClient.Builder().followRedirects(true).build(),
             wallpaperDao = fakeDao,
             wallpaperAlbumDao = fakeAlbumDao,
             preferencesRepository = fakeSettings,
-            clockMs = { 123_456_789L },
+            clockMs = { fakeClockMs },
         )
     }
 
@@ -54,39 +59,21 @@ class AlbumScraperRepositoryTest {
     }
 
     @Test
-    fun syncAllFollowsRedirectsDeduplicatesAcrossAlbumsAndPreservesFavorites() = runTest {
-        val sharedBase = "https://lh3.googleusercontent.com/pw/AP1GczSharedPhotoBetweenBoth123456"
+    fun syncAllThreeAlbumsDeduplicatesPreservesFavoritesAndDarknessScores() = runTest {
+        val sharedBase = "https://lh3.googleusercontent.com/pw/AP1GczSharedPhotoAcrossThree123456"
         val unique1 = "https://lh3.googleusercontent.com/pw/AP1GczUniqueAlbumOnePhoto123456"
         val unique2 = "https://lh3.googleusercontent.com/pw/AP1GczUniqueAlbumTwoPhoto123456"
+        val unique3 = "https://lh3.googleusercontent.com/pw/AP1GczUniqueAlbumThreePhoto12345"
 
         fakeAlbumDao.upsertAll(
             listOf(
-                WallpaperAlbumEntity(
-                    id = "a1",
-                    name = "Album One",
-                    url = server.url("/album1").toString(),
-                    isEnabled = true,
-                    isDefault = true,
-                    sortOrder = 0,
-                    lastSyncedAtMs = null,
-                    itemCount = 0,
-                    lastError = null,
-                ),
-                WallpaperAlbumEntity(
-                    id = "a2",
-                    name = "Album Two",
-                    url = server.url("/legacy-goo-gl").toString(),
-                    isEnabled = true,
-                    isDefault = true,
-                    sortOrder = 1,
-                    lastSyncedAtMs = null,
-                    itemCount = 0,
-                    lastError = null,
-                ),
+                WallpaperAlbumEntity("a1", "Visual Vibes", server.url("/album1").toString(), true, true, 0, null, 0, null),
+                WallpaperAlbumEntity("a2", "D O M Â", server.url("/legacy-goo-gl").toString(), true, true, 1, null, 0, null),
+                WallpaperAlbumEntity("a3", "Wallpaper Zone", server.url("/album3").toString(), true, true, 2, null, 0, null),
             )
         )
 
-        // Pre-seed favorite item sharing the same media ID
+        // Pre-seed favorite item with previously computed AMOLED darkness score
         fakeDao.upsertAll(
             listOf(
                 WallpaperEntity(
@@ -101,7 +88,8 @@ class AlbumScraperRepositoryTest {
                     sortOrder = 0,
                     isFavorite = true,
                     albumId = "a1",
-                    albumName = "Album One",
+                    albumName = "Visual Vibes",
+                    darknessScore = 0.88f,
                 )
             )
         )
@@ -116,7 +104,7 @@ class AlbumScraperRepositoryTest {
                         <script>AF_initDataCallback({key:'ds:1',data:[null,[
                           ["wp-shared", ["$sharedBase", 2160, 3840], 100, "x", 0, 200],
                           ["wp-u1", ["$unique1", 1440, 3200], 300, "y", 0, 400]
-                        ],"tok",["id","Album One"]],sideChannel:{}});</script>
+                        ],"tok",["id","Visual Vibes"]],sideChannel:{}});</script>
                         """.trimIndent()
                     )
                     "/legacy-goo-gl" -> MockResponse()
@@ -127,7 +115,15 @@ class AlbumScraperRepositoryTest {
                         <script>AF_initDataCallback({key:'ds:1',data:[null,[
                           ["wp-shared-dup", ["$sharedBase", 2160, 3840], 100, "x", 0, 200],
                           ["wp-u2", ["$unique2", 1080, 1920], 500, "z", 0, 600]
-                        ],"tok",["id","Album Two"]],sideChannel:{}});</script>
+                        ],"tok",["id","D O M Â"]],sideChannel:{}});</script>
+                        """.trimIndent()
+                    )
+                    "/album3" -> MockResponse().setResponseCode(200).setBody(
+                        """
+                        <script>AF_initDataCallback({key:'ds:1',data:[null,[
+                          ["wp-shared-dup3", ["$sharedBase", 2160, 3840], 100, "x", 0, 200],
+                          ["wp-u3", ["$unique3", 3840, 2160], 700, "w", 0, 800]
+                        ],"tok",["id","Wallpaper Zone"]],sideChannel:{}});</script>
                         """.trimIndent()
                     )
                     else -> MockResponse().setResponseCode(404)
@@ -137,20 +133,55 @@ class AlbumScraperRepositoryTest {
 
         val summary = repository.syncAllEnabledAlbums()
 
-        assertEquals(2, summary.totalAlbumsAttempted)
-        assertEquals(2, summary.succeededAlbums)
+        assertEquals(3, summary.totalAlbumsAttempted)
+        assertEquals(3, summary.succeededAlbums)
         assertTrue(summary.failedAlbums.isEmpty())
-        assertEquals(3, summary.totalWallpapers)
+        assertEquals(4, summary.totalWallpapers)
         assertTrue(userAgents.all { it == AlbumScraperRepository.DESKTOP_USER_AGENT })
 
         val stored = fakeDao.items.value
-        assertEquals(3, stored.size)
+        assertEquals(4, stored.size)
         val shared = stored.first { it.baseUrl == sharedBase }
         assertEquals("a1", shared.albumId)
         assertEquals("4K", shared.resolutionLabel)
         assertTrue(shared.isFavorite)
+        assertEquals(0.88f, shared.darknessScore, 0.001f)
+        assertTrue(shared.categoryTags.contains("amoled_dark"))
         assertFalse(stored.first { it.id == "wp-u1" }.isFavorite)
-        assertEquals("a2", stored.first { it.id == "wp-u2" }.albumId)
+        assertEquals("a3", stored.first { it.id == "wp-u3" }.albumId)
+    }
+
+    @Test
+    fun syncIfStaleSkipsNetworkWhenFreshAndSyncsAfter24Hours() = runTest {
+        val freshUrl = "https://lh3.googleusercontent.com/pw/AP1GczFreshStaleTestPhoto1234567890"
+        val hits = AtomicInteger(0)
+
+        fakeAlbumDao.upsertAll(
+            listOf(
+                WallpaperAlbumEntity("a1", "Visual Vibes", server.url("/a1").toString(), true, true, 0, fakeClockMs, 1, null)
+            )
+        )
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                hits.incrementAndGet()
+                return MockResponse().setResponseCode(200).setBody(
+                    """
+                    <script>AF_initDataCallback({key:'ds:1',data:[null,[
+                      ["wp-1", ["$freshUrl", 2160, 3840], 100, "x", 0, 200]
+                    ],"tok",["id","Visual Vibes"]],sideChannel:{}});</script>
+                    """.trimIndent()
+                )
+            }
+        }
+
+        // Fresh (0ms elapsed): should skip network
+        assertFalse(repository.syncIfStale(WallpaperRepository.DEFAULT_STALE_INTERVAL_MS))
+        assertEquals(0, hits.get())
+
+        // Advance clock by 25 hours: should sync
+        fakeClockMs += 25L * 60L * 60L * 1000L
+        assertTrue(repository.syncIfStale(WallpaperRepository.DEFAULT_STALE_INTERVAL_MS))
+        assertEquals(1, hits.get())
     }
 
     @Test
@@ -306,6 +337,9 @@ class AlbumScraperRepositoryTest {
         override suspend fun getFavoriteBaseUrls(): List<String> =
             items.value.filter { it.isFavorite }.map { it.baseUrl }
 
+        override suspend fun getAnalyzedDarknessScores(): List<CachedDarknessScore> =
+            items.value.filter { it.darknessScore >= 0f }.map { CachedDarknessScore(it.baseUrl, it.darknessScore) }
+
         override suspend fun getBaseUrlsExcludingAlbum(albumId: String): List<String> =
             items.value.filter { it.albumId != albumId }.map { it.baseUrl }
 
@@ -323,11 +357,28 @@ class AlbumScraperRepositoryTest {
             height: Int,
             resolutionLabel: String,
             title: String,
+            categoryTags: String,
         ) {
             items.value = items.value.map {
                 if (it.id == id) {
-                    it.copy(width = width, height = height, resolutionLabel = resolutionLabel, title = title)
+                    it.copy(
+                        width = width,
+                        height = height,
+                        resolutionLabel = resolutionLabel,
+                        title = title,
+                        categoryTags = categoryTags,
+                    )
                 } else it
+            }
+        }
+
+        override suspend fun updateCategoryAnalysis(
+            id: String,
+            darknessScore: Float,
+            categoryTags: String,
+        ) {
+            items.value = items.value.map {
+                if (it.id == id) it.copy(darknessScore = darknessScore, categoryTags = categoryTags) else it
             }
         }
 
