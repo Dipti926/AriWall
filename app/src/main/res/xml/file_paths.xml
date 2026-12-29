@@ -6,4 +6,10 @@
     <cache-path
         name="originals_raw"
         path="originals_raw/" />
+    <cache-path
+        name="edited_wallpapers"
+        path="edited_wallpapers/" />
+    <external-files-path
+        name="app_updates"
+        path="Download/" />
 </paths>

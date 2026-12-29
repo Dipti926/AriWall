@@ -145,7 +145,7 @@ fun WallpaperCard(
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(
             width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
         ),
         tonalElevation = 1.dp,
     ) {

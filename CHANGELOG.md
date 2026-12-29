@@ -5,6 +5,29 @@ All notable changes to **AriWall** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-29
+
+### Added
+- **Refined Wallwidgy-Inspired Material 3 Expressive UI**
+  - Updated matte tonal dark surfaces (`#000000` pure AMOLED black option + `#121216` elevated cards) with crisp `1dp` hairline borders (`outlineVariant` at `0.25f` alpha) and generous `24dp`–`28dp` corner radii.
+  - Upgraded **Explore**, **Category Detail**, and **Favorites** masonry grids to responsive `LazyVerticalStaggeredGrid` (2 columns on phones, 3–4 columns on tablets/landscape) while preserving true aspect ratios and hardware bitmaps.
+  - Replaced inline search with a sleek full-width **`SearchTriggerPill`** opening an **Interactive Search Modal** with debounced search across albums, filenames/captions, categories, moods/darkness, and resolution tags (`4K`, `2K`, `FHD`, `AMOLED`).
+  - Added live orientation result count pills (**`Mobile / Portrait (X)`** and **`Desktop / Landscape (Y)`**) plus quick Source Album, Resolution, and mood filter chips inside the search modal.
+- **Studio Wallpaper Editor (Live Preview & Hold-to-Compare)**
+  - Added an **Edit** button directly inside the Fullscreen Preview floating action bar.
+  - Real-time hardware-accelerated **Brightness**, **Contrast**, and **Saturation** color grading via `ColorMatrix`.
+  - Resolution-independent optical effects selector: `None`, `Atmosphere` (soft blur), `Waves`, `Pixelate`, `Hexagons`, `Grid`, and `Dot Grid` with intensity slider — powered by Android `RenderEffect` / AGSL `RuntimeShader` (API 33+) with lightweight Canvas/Bitmap fallback for older Android versions.
+  - Pinch-to-zoom / pan framing preview, **Tap** to hide/show editor chrome, and **Press & Hold** to instantly compare against the unedited original with an `"Original"` pill badge.
+  - Full-resolution OOM-safe export on `Dispatchers.Default` with **Apply Wallpaper** (Home / Lock / Both), **Download** to `Pictures/AlbumWalls`, and **Share** via `FileProvider`.
+- **Battery-Friendly Automatic Wallpaper Rotation (WorkManager)**
+  - Added **Auto-Rotate Wallpaper** section in Settings powered by `WorkManager` (`PeriodicWorkRequest`, no foreground services or wake locks).
+  - Configurable interval (`6h`, `12h`, `24h`, `48h`, or custom `1–168h`), target (`Home`, `Lock`, or `Both`), and source (`Favorites`, `All Albums`, specific album, or specific category).
+  - Defaults to `NetworkType.UNMETERED` (Wi-Fi only, with optional mobile data toggle) and `requiresBatteryNotLow = true`.
+  - Includes **Rotate Now** button and last rotated timestamp display.
+- **Network Resilience (Optional DoH) & In-App GitHub Updater**
+  - Added runtime-toggleable **Use 1.1.1.1 / 8.8.8.8 DoH** setting using `okhttp-dnsoverhttps` (Cloudflare primary, Google secondary, system DNS fallback) shared across album scraping, Coil image loading, and original `=s0` downloads.
+  - Added **Check for Updates** in Settings querying GitHub Releases API (`Dipti926/AriWall`), comparing semantic versions, displaying release notes, and downloading/installing APKs via `DownloadManager` + `FileProvider` (`REQUEST_INSTALL_PACKAGES`).
+
 ## [1.3.0] - 2026-12-29
 
 ### Added

@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -36,6 +37,8 @@ import com.dipti.ariwall.ui.categories.CategoriesScreen
 import com.dipti.ariwall.ui.categories.CategoriesViewModel
 import com.dipti.ariwall.ui.categories.CategoryDetailScreen
 import com.dipti.ariwall.ui.categories.CategoryDetailViewModel
+import com.dipti.ariwall.ui.editor.StudioEditorScreen
+import com.dipti.ariwall.ui.editor.StudioEditorViewModel
 import com.dipti.ariwall.ui.favorites.FavoritesScreen
 import com.dipti.ariwall.ui.favorites.FavoritesViewModel
 import com.dipti.ariwall.ui.home.HomeScreen
@@ -47,6 +50,7 @@ import com.dipti.ariwall.ui.settings.SettingsViewModel
 
 private const val ROUTE_CATEGORY_DETAIL = "category/{categoryId}"
 private const val ROUTE_PREVIEW = "preview/{wallpaperId}"
+private const val ROUTE_EDITOR = "editor/{wallpaperId}"
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -233,12 +237,15 @@ fun AriWallNavHost(
                     enterTransition = { fadeIn(tween(220)) },
                     exitTransition = { fadeOut(tween(170)) },
                 ) {
+                    val context = LocalContext.current
                     val vm: SettingsViewModel = viewModel(
                         factory = SettingsViewModel.Factory(
+                            appContext = context.applicationContext,
                             preferencesRepository = container.userPreferencesRepository,
                             wallpaperRepository = container.wallpaperRepository,
                             syncAlbumUseCase = container.syncAlbumUseCase,
                             clearCacheUseCase = container.clearCacheUseCase,
+                            gitHubUpdateChecker = container.gitHubUpdateChecker,
                         )
                     )
                     val uiState by vm.uiState.collectAsState()
@@ -253,6 +260,16 @@ fun AriWallNavHost(
                         onForegroundSyncIntervalChange = vm::setForegroundSyncInterval,
                         onToggleDynamicColor = vm::toggleDynamicColor,
                         onToggleTrueOledDark = vm::toggleTrueOledDark,
+                        onToggleDoh = vm::toggleDoh,
+                        onToggleAutoRotate = vm::toggleAutoRotate,
+                        onAutoRotateIntervalChange = vm::setAutoRotateIntervalHours,
+                        onAutoRotateTargetChange = vm::setAutoRotateTarget,
+                        onAutoRotateSourceChange = vm::setAutoRotateSource,
+                        onToggleAutoRotateAllowMetered = vm::toggleAutoRotateAllowMetered,
+                        onRotateNowClick = vm::rotateNow,
+                        onCheckForUpdatesClick = vm::checkForUpdates,
+                        onDismissUpdateDialog = vm::dismissUpdateDialog,
+                        onInstallUpdateClick = vm::downloadAndInstallUpdate,
                         onClearCacheClick = vm::clearCache,
                         onScreenVisible = vm::refreshCacheSize,
                     )
@@ -298,9 +315,56 @@ fun AriWallNavHost(
                         onDownloadClick = vm::downloadOriginal,
                         onShareClick = vm::shareOriginal,
                         onFavoriteClick = vm::toggleFavorite,
+                        onEditClick = {
+                            navController.navigate("editor/${Uri.encode(wallpaperId)}")
+                        },
                         onRetryOriginal = vm::retryLoadOriginal,
                         sharedTransitionScope = this@SharedTransitionLayout,
                         animatedVisibilityScope = this@composable,
+                    )
+                }
+
+                composable(
+                    route = ROUTE_EDITOR,
+                    arguments = listOf(
+                        navArgument("wallpaperId") { type = NavType.StringType }
+                    ),
+                    enterTransition = { fadeIn(tween(220)) },
+                    exitTransition = { fadeOut(tween(180)) },
+                ) { entry ->
+                    val encodedId = entry.arguments?.getString("wallpaperId").orEmpty()
+                    val wallpaperId = Uri.decode(encodedId)
+                    val vm: StudioEditorViewModel = viewModel(
+                        key = "editor-$wallpaperId",
+                        factory = StudioEditorViewModel.Factory(
+                            wallpaperId = wallpaperId,
+                            editedCacheDir = container.editedWallpapersDir,
+                            wallpaperRepository = container.wallpaperRepository,
+                            originalImageCache = container.originalImageCache,
+                            applyWallpaperUseCase = container.applyWallpaperUseCase,
+                            downloadWallpaperUseCase = container.downloadWallpaperUseCase,
+                            shareWallpaperUseCase = container.shareWallpaperUseCase,
+                        )
+                    )
+                    val uiState by vm.uiState.collectAsState()
+
+                    StudioEditorScreen(
+                        uiState = uiState,
+                        events = vm.events,
+                        originalImageLoader = container.imageLoaderFactory.originalImageLoader,
+                        onBackClick = { navController.popBackStack() },
+                        onBrightnessChange = vm::updateBrightness,
+                        onContrastChange = vm::updateContrast,
+                        onSaturationChange = vm::updateSaturation,
+                        onSelectEffect = vm::selectEffect,
+                        onEffectIntensityChange = vm::updateEffectIntensity,
+                        onFramingChange = vm::updateFraming,
+                        onResetClick = vm::resetEdits,
+                        onOpenSetSheet = vm::openSetSheet,
+                        onDismissSetSheet = vm::dismissSetSheet,
+                        onApplyTarget = vm::applyEdited,
+                        onDownloadClick = vm::downloadEdited,
+                        onShareClick = vm::shareEdited,
                     )
                 }
             }

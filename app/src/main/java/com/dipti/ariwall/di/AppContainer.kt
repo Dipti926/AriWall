@@ -10,6 +10,8 @@ import com.dipti.ariwall.data.media.MediaStoreSaver
 import com.dipti.ariwall.data.media.WallpaperApplier
 import com.dipti.ariwall.data.media.WallpaperShareHelper
 import com.dipti.ariwall.data.remote.AlbumScraperRepository
+import com.dipti.ariwall.data.remote.GitHubUpdateChecker
+import com.dipti.ariwall.data.remote.ToggleableDns
 import com.dipti.ariwall.data.sync.ForegroundAutoSyncController
 import com.dipti.ariwall.domain.repository.WallpaperRepository
 import com.dipti.ariwall.domain.usecase.ApplyWallpaperUseCase
@@ -21,20 +23,30 @@ import com.dipti.ariwall.domain.usecase.SyncAlbumUseCase
 import com.dipti.ariwall.domain.usecase.ToggleFavoriteUseCase
 import kotlinx.coroutines.flow.map
 import okhttp3.OkHttpClient
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 class AppContainer(context: Context) {
 
     private val appContext = context.applicationContext
 
+    val toggleableDns: ToggleableDns by lazy {
+        ToggleableDns(initiallyEnabled = false)
+    }
+
     val okHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .dns(toggleableDns)
             .followRedirects(true)
             .followSslRedirects(true)
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(45, TimeUnit.SECONDS)
             .writeTimeout(20, TimeUnit.SECONDS)
             .build()
+    }
+
+    val editedWallpapersDir: File by lazy {
+        File(appContext.cacheDir, "edited_wallpapers")
     }
 
     val database: AriWallDatabase by lazy {
@@ -52,6 +64,13 @@ class AppContainer(context: Context) {
     val originalImageCache: OriginalImageCache by lazy {
         OriginalImageCache(
             cacheDir = imageLoaderFactory.originalsRawDir,
+            okHttpClient = okHttpClient,
+        )
+    }
+
+    val gitHubUpdateChecker: GitHubUpdateChecker by lazy {
+        GitHubUpdateChecker(
+            context = appContext,
             okHttpClient = okHttpClient,
         )
     }

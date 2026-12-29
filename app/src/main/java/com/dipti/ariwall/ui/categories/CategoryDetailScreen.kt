@@ -32,6 +32,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -41,11 +45,13 @@ import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import com.dipti.ariwall.domain.model.ResolutionFilter
 import com.dipti.ariwall.domain.model.Wallpaper
-import com.dipti.ariwall.ui.components.ExpressiveSearchBar
 import com.dipti.ariwall.ui.components.ExpressiveTopBar
+import com.dipti.ariwall.ui.components.InteractiveSearchModal
 import com.dipti.ariwall.ui.components.ResolutionFilterRow
+import com.dipti.ariwall.ui.components.SearchTriggerPill
 import com.dipti.ariwall.ui.components.SourceSwitcherPill
 import com.dipti.ariwall.ui.components.WallpaperCard
+import com.dipti.ariwall.ui.components.rememberAdaptiveColumnCount
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
@@ -68,6 +74,8 @@ fun CategoryDetailScreen(
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val gridState = rememberLazyStaggeredGridState()
+    val columns = rememberAdaptiveColumnCount()
+    var showSearchModal by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = Modifier
@@ -86,7 +94,7 @@ fun CategoryDetailScreen(
         },
     ) { innerPadding ->
         LazyVerticalStaggeredGrid(
-            columns = StaggeredGridCells.Fixed(2),
+            columns = StaggeredGridCells.Fixed(columns),
             state = gridState,
             modifier = Modifier
                 .fillMaxSize()
@@ -101,11 +109,11 @@ fun CategoryDetailScreen(
             verticalItemSpacing = 12.dp,
         ) {
             item(span = StaggeredGridItemSpan.FullLine, key = "category-search") {
-                ExpressiveSearchBar(
+                SearchTriggerPill(
                     query = uiState.searchQuery,
-                    onQueryChange = onSearchQueryChange,
-                    onClearClick = onClearSearch,
                     placeholder = "Search in ${uiState.category.title}...",
+                    onClick = { showSearchModal = true },
+                    onClearClick = onClearSearch,
                 )
             }
 
@@ -200,5 +208,24 @@ fun CategoryDetailScreen(
                 }
             }
         }
+    }
+
+    if (showSearchModal) {
+        InteractiveSearchModal(
+            query = uiState.searchQuery,
+            results = uiState.wallpapers,
+            albums = uiState.albums,
+            selectedAlbumId = uiState.selectedAlbumId,
+            selectedResolutionFilter = uiState.selectedResolutionFilter,
+            thumbnailImageLoader = thumbnailImageLoader,
+            onQueryChange = onSearchQueryChange,
+            onClearQuery = onClearSearch,
+            onSelectAlbum = onSelectSource,
+            onSelectResolutionFilter = onSelectResolutionFilter,
+            onWallpaperClick = onWallpaperClick,
+            onToggleFavorite = onToggleFavorite,
+            onExpiredLink = onExpiredLink,
+            onDismiss = { showSearchModal = false },
+        )
     }
 }

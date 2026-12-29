@@ -4,10 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,12 +61,14 @@ import com.dipti.ariwall.data.sync.ForegroundSyncEvent
 import com.dipti.ariwall.domain.model.ResolutionFilter
 import com.dipti.ariwall.domain.model.Wallpaper
 import com.dipti.ariwall.ui.components.AlbumFilterRow
-import com.dipti.ariwall.ui.components.ExpressiveSearchBar
 import com.dipti.ariwall.ui.components.ExpressiveTopBar
+import com.dipti.ariwall.ui.components.InteractiveSearchModal
 import com.dipti.ariwall.ui.components.ResolutionFilterRow
+import com.dipti.ariwall.ui.components.SearchTriggerPill
 import com.dipti.ariwall.ui.components.ShimmerPlaceholder
 import com.dipti.ariwall.ui.components.SourceSwitcherPill
 import com.dipti.ariwall.ui.components.WallpaperCard
+import com.dipti.ariwall.ui.components.rememberAdaptiveColumnCount
 import kotlinx.coroutines.flow.SharedFlow
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
@@ -149,8 +149,9 @@ fun HomeScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
+            val columns = rememberAdaptiveColumnCount()
             LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(2),
+                columns = StaggeredGridCells.Fixed(columns),
                 state = gridState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
@@ -163,18 +164,12 @@ fun HomeScreen(
                 verticalItemSpacing = 12.dp,
             ) {
                 item(span = StaggeredGridItemSpan.FullLine, key = "search-bar") {
-                    AnimatedVisibility(
-                        visible = uiState.isSearchExpanded,
-                        enter = fadeIn() + expandVertically(),
-                        exit = fadeOut() + shrinkVertically(),
-                    ) {
-                        ExpressiveSearchBar(
-                            query = uiState.searchQuery,
-                            onQueryChange = onSearchQueryChange,
-                            onClearClick = onClearSearch,
-                            modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
-                        )
-                    }
+                    SearchTriggerPill(
+                        query = uiState.searchQuery,
+                        onClick = onToggleSearchExpanded,
+                        onClearClick = onClearSearch,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
+                    )
                 }
 
                 if (uiState.albums.isNotEmpty()) {
@@ -275,6 +270,25 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    if (uiState.isSearchExpanded) {
+        InteractiveSearchModal(
+            query = uiState.searchQuery,
+            results = uiState.wallpapers,
+            albums = uiState.albums,
+            selectedAlbumId = uiState.selectedAlbumId,
+            selectedResolutionFilter = uiState.selectedResolutionFilter,
+            thumbnailImageLoader = thumbnailImageLoader,
+            onQueryChange = onSearchQueryChange,
+            onClearQuery = onClearSearch,
+            onSelectAlbum = onSelectAlbum,
+            onSelectResolutionFilter = onSelectResolutionFilter,
+            onWallpaperClick = onWallpaperClick,
+            onToggleFavorite = onToggleFavorite,
+            onExpiredLink = onExpiredLink,
+            onDismiss = onToggleSearchExpanded,
+        )
     }
 }
 

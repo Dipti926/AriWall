@@ -123,7 +123,7 @@ class HomeViewModel(
             albums = albums,
             totalCount = totalCount,
             searchQuery = controls.searchQuery,
-            isSearchExpanded = isSearchExpanded.value || controls.searchQuery.isNotEmpty(),
+            isSearchExpanded = isSearchExpanded.value,
             selectedAlbumId = validAlbumId,
             selectedResolutionFilter = controls.selectedResolutionFilter,
             sortRecentFirst = controls.sortRecentFirst,
@@ -132,7 +132,7 @@ class HomeViewModel(
             errorMessage = errorMessage.value,
         )
     }.combine(isSearchExpanded) { state, expanded ->
-        state.copy(isSearchExpanded = expanded || state.searchQuery.isNotEmpty())
+        state.copy(isSearchExpanded = expanded)
     }.combine(errorMessage) { state, error ->
         state.copy(errorMessage = error)
     }.stateIn(
@@ -160,11 +160,7 @@ class HomeViewModel(
     }
 
     fun toggleSearchExpanded() {
-        val next = !isSearchExpanded.value
-        isSearchExpanded.value = next
-        if (!next) {
-            searchQuery.value = ""
-        }
+        isSearchExpanded.value = !isSearchExpanded.value
     }
 
     fun clearSearch() {

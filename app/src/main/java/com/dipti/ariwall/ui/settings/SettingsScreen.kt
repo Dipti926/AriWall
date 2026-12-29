@@ -18,18 +18,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -59,11 +64,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dipti.ariwall.BuildConfig
+import com.dipti.ariwall.data.remote.AppReleaseInfo
+import com.dipti.ariwall.domain.model.AutoRotateSource
 import com.dipti.ariwall.domain.model.UserSettings
 import com.dipti.ariwall.domain.model.WallpaperAlbum
+import com.dipti.ariwall.domain.model.WallpaperCategory
+import com.dipti.ariwall.domain.model.WallpaperTarget
 import com.dipti.ariwall.ui.components.ExpressiveTopBar
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -81,6 +91,16 @@ fun SettingsScreen(
     onForegroundSyncIntervalChange: (Int) -> Unit,
     onToggleDynamicColor: (Boolean) -> Unit,
     onToggleTrueOledDark: (Boolean) -> Unit,
+    onToggleDoh: (Boolean) -> Unit,
+    onToggleAutoRotate: (Boolean) -> Unit,
+    onAutoRotateIntervalChange: (Int) -> Unit,
+    onAutoRotateTargetChange: (WallpaperTarget) -> Unit,
+    onAutoRotateSourceChange: (AutoRotateSource, String?) -> Unit,
+    onToggleAutoRotateAllowMetered: (Boolean) -> Unit,
+    onRotateNowClick: () -> Unit,
+    onCheckForUpdatesClick: () -> Unit,
+    onDismissUpdateDialog: () -> Unit,
+    onInstallUpdateClick: (AppReleaseInfo) -> Unit,
     onClearCacheClick: () -> Unit,
     onScreenVisible: () -> Unit,
 ) {
@@ -90,6 +110,7 @@ fun SettingsScreen(
 
     var showAddDialog by remember { mutableStateOf(false) }
     var editingAlbum by remember { mutableStateOf<WallpaperAlbum?>(null) }
+    var showCustomHoursDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         onScreenVisible()
@@ -432,6 +453,333 @@ fun SettingsScreen(
                 }
             }
 
+            // Auto-Rotate Wallpaper Section (WorkManager, battery-friendly)
+            item(key = "auto-rotate-card") {
+                SettingsGroupCard(
+                    icon = Icons.Rounded.AutoMode,
+                    title = "Auto-Rotate Wallpaper",
+                    subtitle = "Battery-friendly WorkManager schedule (no foreground service or wake locks)",
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
+                        ) {
+                            Text(
+                                text = "Enable Auto-Rotate",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = if (uiState.autoRotateEnabled) {
+                                    "Every ${uiState.autoRotateIntervalHours}h • ${uiState.autoRotateTarget.label}"
+                                } else {
+                                    "Off • manual wallpaper changes only"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = uiState.autoRotateEnabled,
+                            onCheckedChange = { enabled ->
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onToggleAutoRotate(enabled)
+                            },
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = "Interval",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        UserSettings.AUTO_ROTATE_INTERVAL_OPTIONS_HOURS.forEach { hours ->
+                            val selected = uiState.autoRotateIntervalHours == hours
+                            OptionPillChip(
+                                label = "${hours}h",
+                                selected = selected,
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onAutoRotateIntervalChange(hours)
+                                },
+                            )
+                        }
+                        val isCustom = uiState.autoRotateIntervalHours !in UserSettings.AUTO_ROTATE_INTERVAL_OPTIONS_HOURS
+                        OptionPillChip(
+                            label = if (isCustom) "${uiState.autoRotateIntervalHours}h (Custom)" else "Custom",
+                            selected = isCustom,
+                            onClick = { showCustomHoursDialog = true },
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = "Target Screen",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        WallpaperTarget.entries.forEach { target ->
+                            OptionPillChip(
+                                label = target.label,
+                                selected = uiState.autoRotateTarget == target,
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onAutoRotateTargetChange(target)
+                                },
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = "Source",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AutoRotateSource.entries.forEach { source ->
+                            val selected = uiState.autoRotateSource == source
+                            OptionPillChip(
+                                label = source.label,
+                                selected = selected,
+                                onClick = {
+                                    val defaultId = when (source) {
+                                        AutoRotateSource.ALBUM -> uiState.albums.firstOrNull()?.id
+                                        AutoRotateSource.CATEGORY -> WallpaperCategory.AMOLED_DARK.id
+                                        else -> null
+                                    }
+                                    onAutoRotateSourceChange(source, defaultId)
+                                },
+                            )
+                        }
+                    }
+
+                    if (uiState.autoRotateSource == AutoRotateSource.ALBUM && uiState.albums.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            uiState.albums.forEach { album ->
+                                OptionPillChip(
+                                    label = album.name,
+                                    selected = uiState.autoRotateSourceId == album.id,
+                                    onClick = { onAutoRotateSourceChange(AutoRotateSource.ALBUM, album.id) },
+                                )
+                            }
+                        }
+                    }
+
+                    if (uiState.autoRotateSource == AutoRotateSource.CATEGORY) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            WallpaperCategory.entries.forEach { category ->
+                                OptionPillChip(
+                                    label = category.title,
+                                    selected = uiState.autoRotateSourceId == category.id,
+                                    onClick = { onAutoRotateSourceChange(AutoRotateSource.CATEGORY, category.id) },
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
+                        ) {
+                            Text(
+                                text = "Allow Mobile Data",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = if (uiState.autoRotateAllowMetered) {
+                                    "Can rotate on Wi-Fi or mobile data"
+                                } else {
+                                    "Wi-Fi only (recommended for battery & data)"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = uiState.autoRotateAllowMetered,
+                            onCheckedChange = onToggleAutoRotateAllowMetered,
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        val lastLabel = remember(uiState.autoRotateLastRotatedAtMs) {
+                            uiState.autoRotateLastRotatedAtMs?.let {
+                                val fmt = SimpleDateFormat("MMM d, h:mm a", Locale.getDefault())
+                                "Last rotated: ${fmt.format(Date(it))}"
+                            } ?: "Not rotated yet"
+                        }
+                        Text(
+                            text = lastLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        FilledTonalButton(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onRotateNowClick()
+                            },
+                            shape = RoundedCornerShape(24.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text("Rotate Now")
+                        }
+                    }
+                }
+            }
+
+            // Network Resilience (DoH) Section
+            item(key = "network-doh-card") {
+                SettingsGroupCard(
+                    icon = Icons.Rounded.Dns,
+                    title = "Network Resilience",
+                    subtitle = "DNS-over-HTTPS for restrictive networks",
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
+                        ) {
+                            Text(
+                                text = "Use 1.1.1.1 / 8.8.8.8 DoH",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = if (uiState.dohEnabled) {
+                                    "Enabled • Cloudflare DoH with Google & system fallback"
+                                } else {
+                                    "Off • using device system DNS"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = uiState.dohEnabled,
+                            onCheckedChange = { enabled ->
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onToggleDoh(enabled)
+                            },
+                        )
+                    }
+                }
+            }
+
+            // Updates & About Section
+            item(key = "updates-about-card") {
+                SettingsGroupCard(
+                    icon = Icons.Rounded.SystemUpdate,
+                    title = "Updates & About",
+                    subtitle = "AriWall v${BuildConfig.VERSION_NAME} • GitHub Releases updater",
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = uiState.updateStatusMessage ?: "Check GitHub for the latest APK release.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
+                        )
+                        Button(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onCheckForUpdatesClick()
+                            },
+                            enabled = !uiState.isCheckingUpdate,
+                            shape = RoundedCornerShape(24.dp),
+                        ) {
+                            if (uiState.isCheckingUpdate) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.SystemUpdate,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text(if (uiState.isCheckingUpdate) "Checking..." else "Check for Updates")
+                        }
+                    }
+                }
+            }
+
             // Cache Section
             item(key = "cache-card") {
                 SettingsGroupCard(
@@ -514,6 +862,77 @@ fun SettingsScreen(
             onConfirm = { newName, newUrl ->
                 editingAlbum = null
                 onEditAlbum(target.id, newName, newUrl)
+            },
+        )
+    }
+
+    if (showCustomHoursDialog) {
+        var input by remember { mutableStateOf(uiState.autoRotateIntervalHours.toString()) }
+        AlertDialog(
+            onDismissRequest = { showCustomHoursDialog = false },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            title = { Text("Custom Rotation Interval") },
+            text = {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { raw -> input = raw.filter { it.isDigit() }.take(3) },
+                    label = { Text("Hours (1–168)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val parsed = input.toIntOrNull()?.coerceIn(1, 168) ?: 24
+                        onAutoRotateIntervalChange(parsed)
+                        showCustomHoursDialog = false
+                    },
+                    shape = RoundedCornerShape(24.dp),
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomHoursDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+
+    uiState.availableUpdate?.let { release ->
+        AlertDialog(
+            onDismissRequest = onDismissUpdateDialog,
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            title = { Text("Update Available • ${release.tagName}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = release.releaseNotes.ifBlank { "A new version of AriWall is available on GitHub." },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 12,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { onInstallUpdateClick(release) },
+                    shape = RoundedCornerShape(24.dp),
+                ) {
+                    Text("Download & Install APK")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissUpdateDialog) {
+                    Text("Later")
+                }
             },
         )
     }
@@ -698,6 +1117,43 @@ private fun AlbumEditorDialog(
 }
 
 @Composable
+private fun OptionPillChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        contentColor = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.48f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+            },
+        ),
+        onClick = onClick,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+        )
+    }
+}
+
+@Composable
 private fun SettingsGroupCard(
     icon: ImageVector,
     title: String,
@@ -710,7 +1166,7 @@ private fun SettingsGroupCard(
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(
             width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
         ),
         tonalElevation = 2.dp,
     ) {

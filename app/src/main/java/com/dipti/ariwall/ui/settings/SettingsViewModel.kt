@@ -1,12 +1,19 @@
 package com.dipti.ariwall.ui.settings
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.dipti.ariwall.BuildConfig
 import com.dipti.ariwall.data.local.UserPreferencesRepository
+import com.dipti.ariwall.data.remote.AppReleaseInfo
+import com.dipti.ariwall.data.remote.GitHubUpdateChecker
+import com.dipti.ariwall.data.sync.AutoRotateScheduler
+import com.dipti.ariwall.domain.model.AutoRotateSource
 import com.dipti.ariwall.domain.model.OriginalImageInfo
 import com.dipti.ariwall.domain.model.UserSettings
 import com.dipti.ariwall.domain.model.WallpaperAlbum
+import com.dipti.ariwall.domain.model.WallpaperTarget
 import com.dipti.ariwall.domain.repository.WallpaperRepository
 import com.dipti.ariwall.domain.usecase.ClearCacheUseCase
 import com.dipti.ariwall.domain.usecase.SyncAlbumUseCase
@@ -25,10 +32,21 @@ data class SettingsUiState(
     val lastSyncedAtMs: Long? = null,
     val totalWallpapers: Int = 0,
     val galleryFolderName: String = UserSettings.DEFAULT_GALLERY_FOLDER,
+    val dohEnabled: Boolean = false,
+    val autoRotateEnabled: Boolean = false,
+    val autoRotateIntervalHours: Int = UserSettings.DEFAULT_AUTO_ROTATE_INTERVAL_HOURS,
+    val autoRotateTarget: WallpaperTarget = WallpaperTarget.BOTH,
+    val autoRotateSource: AutoRotateSource = AutoRotateSource.ALL_ALBUMS,
+    val autoRotateSourceId: String? = null,
+    val autoRotateAllowMetered: Boolean = false,
+    val autoRotateLastRotatedAtMs: Long? = null,
     val diskCacheBytes: Long = 0L,
     val isSyncing: Boolean = false,
     val isAddingAlbum: Boolean = false,
     val isClearingCache: Boolean = false,
+    val isCheckingUpdate: Boolean = false,
+    val availableUpdate: AppReleaseInfo? = null,
+    val updateStatusMessage: String? = null,
     val statusMessage: String? = null,
     val isStatusError: Boolean = false,
 ) {
@@ -37,10 +55,12 @@ data class SettingsUiState(
 }
 
 class SettingsViewModel(
+    private val appContext: Context,
     private val preferencesRepository: UserPreferencesRepository,
     private val wallpaperRepository: WallpaperRepository,
     private val syncAlbumUseCase: SyncAlbumUseCase,
     private val clearCacheUseCase: ClearCacheUseCase,
+    private val gitHubUpdateChecker: GitHubUpdateChecker,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -65,6 +85,14 @@ class SettingsViewModel(
                         lastSyncedAtMs = settings.lastSyncedAtMs,
                         totalWallpapers = enabledCount,
                         galleryFolderName = settings.galleryFolderName,
+                        dohEnabled = settings.dohEnabled,
+                        autoRotateEnabled = settings.autoRotateEnabled,
+                        autoRotateIntervalHours = settings.autoRotateIntervalHours,
+                        autoRotateTarget = settings.autoRotateTarget,
+                        autoRotateSource = settings.autoRotateSource,
+                        autoRotateSourceId = settings.autoRotateSourceId,
+                        autoRotateAllowMetered = settings.autoRotateAllowMetered,
+                        autoRotateLastRotatedAtMs = settings.autoRotateLastRotatedAtMs,
                     )
                 }
             }
@@ -212,9 +240,128 @@ class SettingsViewModel(
         }
     }
 
+    fun toggleDoh(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.updateDohEnabled(enabled)
+        }
+    }
+
     fun setForegroundSyncInterval(minutes: Int) {
         viewModelScope.launch {
             preferencesRepository.updateForegroundSyncIntervalMinutes(minutes)
+        }
+    }
+
+    fun toggleAutoRotate(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.updateAutoRotateEnabled(enabled)
+            val s = _uiState.value
+            AutoRotateScheduler.syncSchedule(
+                context = appContext,
+                enabled = enabled,
+                intervalHours = s.autoRotateIntervalHours,
+                allowMetered = s.autoRotateAllowMetered,
+            )
+        }
+    }
+
+    fun setAutoRotateIntervalHours(hours: Int) {
+        val safeHours = hours.coerceIn(1, 168)
+        viewModelScope.launch {
+            preferencesRepository.updateAutoRotateIntervalHours(safeHours)
+            val s = _uiState.value
+            if (s.autoRotateEnabled) {
+                AutoRotateScheduler.syncSchedule(
+                    context = appContext,
+                    enabled = true,
+                    intervalHours = safeHours,
+                    allowMetered = s.autoRotateAllowMetered,
+                )
+            }
+        }
+    }
+
+    fun setAutoRotateTarget(target: WallpaperTarget) {
+        viewModelScope.launch {
+            preferencesRepository.updateAutoRotateTarget(target)
+        }
+    }
+
+    fun setAutoRotateSource(source: AutoRotateSource, sourceId: String? = null) {
+        viewModelScope.launch {
+            preferencesRepository.updateAutoRotateSource(source, sourceId)
+        }
+    }
+
+    fun toggleAutoRotateAllowMetered(allow: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.updateAutoRotateAllowMetered(allow)
+            val s = _uiState.value
+            if (s.autoRotateEnabled) {
+                AutoRotateScheduler.syncSchedule(
+                    context = appContext,
+                    enabled = true,
+                    intervalHours = s.autoRotateIntervalHours,
+                    allowMetered = allow,
+                )
+            }
+        }
+    }
+
+    fun rotateNow() {
+        AutoRotateScheduler.rotateNow(appContext)
+        _uiState.update {
+            it.copy(
+                statusMessage = "Auto-rotate triggered in background.",
+                isStatusError = false,
+            )
+        }
+    }
+
+    fun checkForUpdates() {
+        if (_uiState.value.isCheckingUpdate) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isCheckingUpdate = true, updateStatusMessage = null) }
+            gitHubUpdateChecker.checkForUpdate(BuildConfig.VERSION_NAME)
+                .onSuccess { release ->
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            availableUpdate = release,
+                            updateStatusMessage = if (release == null) {
+                                "You're up to date (v${BuildConfig.VERSION_NAME})."
+                            } else {
+                                "Update available: ${release.tagName}"
+                            },
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            updateStatusMessage = "Update check failed: ${err.message ?: "network error"}",
+                        )
+                    }
+                }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _uiState.update { it.copy(availableUpdate = null) }
+    }
+
+    fun downloadAndInstallUpdate(release: AppReleaseInfo) {
+        gitHubUpdateChecker.downloadAndInstallApk(release) { errorMsg ->
+            _uiState.update {
+                it.copy(updateStatusMessage = errorMsg)
+            }
+        }
+        _uiState.update {
+            it.copy(
+                availableUpdate = null,
+                updateStatusMessage = "Downloading ${release.tagName}...",
+            )
         }
     }
 
@@ -242,18 +389,22 @@ class SettingsViewModel(
     }
 
     class Factory(
+        private val appContext: Context,
         private val preferencesRepository: UserPreferencesRepository,
         private val wallpaperRepository: WallpaperRepository,
         private val syncAlbumUseCase: SyncAlbumUseCase,
         private val clearCacheUseCase: ClearCacheUseCase,
+        private val gitHubUpdateChecker: GitHubUpdateChecker,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             return SettingsViewModel(
+                appContext = appContext.applicationContext,
                 preferencesRepository = preferencesRepository,
                 wallpaperRepository = wallpaperRepository,
                 syncAlbumUseCase = syncAlbumUseCase,
                 clearCacheUseCase = clearCacheUseCase,
+                gitHubUpdateChecker = gitHubUpdateChecker,
             ) as T
         }
     }

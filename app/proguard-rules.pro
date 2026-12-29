@@ -21,3 +21,7 @@
 # Coil 3
 -keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
 -dontwarn coil3.**
+
+# WorkManager Workers
+-keep class com.dipti.ariwall.data.sync.** { *; }
+-keep class * extends androidx.work.ListenableWorker { *; }

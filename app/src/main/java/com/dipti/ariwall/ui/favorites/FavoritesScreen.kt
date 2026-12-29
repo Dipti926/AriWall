@@ -37,6 +37,7 @@ import coil3.ImageLoader
 import com.dipti.ariwall.domain.model.Wallpaper
 import com.dipti.ariwall.ui.components.ExpressiveTopBar
 import com.dipti.ariwall.ui.components.WallpaperCard
+import com.dipti.ariwall.ui.components.rememberAdaptiveColumnCount
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
@@ -107,8 +108,9 @@ fun FavoritesScreen(
                 )
             }
         } else {
+            val columns = rememberAdaptiveColumnCount()
             LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(2),
+                columns = StaggeredGridCells.Fixed(columns),
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),

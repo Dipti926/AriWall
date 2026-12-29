@@ -113,6 +113,14 @@ class GetWallpapersUseCase(
                 "HD" -> parts.add("hd 720p")
             }
 
+            if (wallpaper.darknessScore >= 0.72f) {
+                parts.add("amoled oled pitch black dark moody night")
+            } else if (wallpaper.darknessScore in 0.55f..0.72f) {
+                parts.add("dark moody dim evening")
+            } else if (wallpaper.darknessScore in 0f..0.32f) {
+                parts.add("bright light airy vibrant colorful day")
+            }
+
             return parts.joinToString(" ")
         }
 

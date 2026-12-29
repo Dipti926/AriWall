@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Refresh
@@ -100,6 +101,7 @@ fun PreviewScreen(
     onDownloadClick: () -> Unit,
     onShareClick: () -> Unit,
     onFavoriteClick: () -> Unit,
+    onEditClick: () -> Unit,
     onRetryOriginal: () -> Unit,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
@@ -457,9 +459,9 @@ fun PreviewScreen(
                 tonalElevation = 8.dp,
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Button(
                         onClick = {
@@ -468,7 +470,7 @@ fun PreviewScreen(
                         },
                         enabled = uiState.originalInfo != null && !uiState.isApplying,
                         shape = RoundedCornerShape(28.dp),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -481,12 +483,24 @@ fun PreviewScreen(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(modifier = Modifier.size(8.dp))
+                        Spacer(modifier = Modifier.size(6.dp))
                         Text(
-                            text = "Set Wallpaper",
+                            text = "Set",
                             style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
                         )
                     }
+
+                    ActionCircleButton(
+                        icon = Icons.Rounded.Edit,
+                        contentDescription = "Edit in Studio",
+                        isBusy = false,
+                        enabled = uiState.originalInfo != null,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onEditClick()
+                        },
+                    )
 
                     ActionCircleButton(
                         icon = Icons.Rounded.Download,
