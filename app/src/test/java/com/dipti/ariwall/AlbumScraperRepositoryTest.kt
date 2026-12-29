@@ -1,17 +1,22 @@
 package com.dipti.ariwall
 
 import com.dipti.ariwall.data.local.SyncSettingsStore
+import com.dipti.ariwall.data.local.WallpaperAlbumDao
+import com.dipti.ariwall.data.local.WallpaperAlbumEntity
 import com.dipti.ariwall.data.local.WallpaperDao
 import com.dipti.ariwall.data.local.WallpaperEntity
 import com.dipti.ariwall.data.remote.AlbumScraperRepository
 import com.dipti.ariwall.domain.model.UserSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,6 +27,7 @@ import org.junit.Test
 class AlbumScraperRepositoryTest {
 
     private lateinit var server: MockWebServer
+    private lateinit var fakeAlbumDao: FakeWallpaperAlbumDao
     private lateinit var fakeDao: FakeWallpaperDao
     private lateinit var fakeSettings: FakeSyncSettingsStore
     private lateinit var repository: AlbumScraperRepository
@@ -30,11 +36,13 @@ class AlbumScraperRepositoryTest {
     fun setUp() {
         server = MockWebServer()
         server.start()
-        fakeDao = FakeWallpaperDao()
+        fakeAlbumDao = FakeWallpaperAlbumDao()
+        fakeDao = FakeWallpaperDao(fakeAlbumDao)
         fakeSettings = FakeSyncSettingsStore()
         repository = AlbumScraperRepository(
             okHttpClient = OkHttpClient.Builder().followRedirects(true).build(),
             wallpaperDao = fakeDao,
+            wallpaperAlbumDao = fakeAlbumDao,
             preferencesRepository = fakeSettings,
             clockMs = { 123_456_789L },
         )
@@ -46,71 +54,161 @@ class AlbumScraperRepositoryTest {
     }
 
     @Test
-    fun followsRedirectsSendsDesktopUserAgentAndPreservesFavorites() = runTest {
-        // Pre-seed favorite item that shares the same media ID
+    fun syncAllFollowsRedirectsDeduplicatesAcrossAlbumsAndPreservesFavorites() = runTest {
+        val sharedBase = "https://lh3.googleusercontent.com/pw/AP1GczSharedPhotoBetweenBoth123456"
+        val unique1 = "https://lh3.googleusercontent.com/pw/AP1GczUniqueAlbumOnePhoto123456"
+        val unique2 = "https://lh3.googleusercontent.com/pw/AP1GczUniqueAlbumTwoPhoto123456"
+
+        fakeAlbumDao.upsertAll(
+            listOf(
+                WallpaperAlbumEntity(
+                    id = "a1",
+                    name = "Album One",
+                    url = server.url("/album1").toString(),
+                    isEnabled = true,
+                    isDefault = true,
+                    sortOrder = 0,
+                    lastSyncedAtMs = null,
+                    itemCount = 0,
+                    lastError = null,
+                ),
+                WallpaperAlbumEntity(
+                    id = "a2",
+                    name = "Album Two",
+                    url = server.url("/legacy-goo-gl").toString(),
+                    isEnabled = true,
+                    isDefault = true,
+                    sortOrder = 1,
+                    lastSyncedAtMs = null,
+                    itemCount = 0,
+                    lastError = null,
+                ),
+            )
+        )
+
+        // Pre-seed favorite item sharing the same media ID
         fakeDao.upsertAll(
             listOf(
                 WallpaperEntity(
-                    id = "wp-1",
-                    baseUrl = "https://lh3.googleusercontent.com/pw/AP1GczOldExpiredUrl1234567890",
-                    thumbnailUrl = "https://lh3.googleusercontent.com/pw/AP1GczOldExpiredUrl1234567890=w600",
-                    originalUrl = "https://lh3.googleusercontent.com/pw/AP1GczOldExpiredUrl1234567890=s0",
+                    id = "wp-shared",
+                    baseUrl = sharedBase,
+                    thumbnailUrl = "$sharedBase=w600",
+                    originalUrl = "$sharedBase=s0",
                     width = 1080,
                     height = 2400,
                     createdAtMs = 1L,
                     addedAtMs = 1L,
                     sortOrder = 0,
                     isFavorite = true,
+                    albumId = "a1",
+                    albumName = "Album One",
                 )
             )
         )
 
-        val finalPath = "/share/test-album"
-        server.enqueue(
-            MockResponse()
-                .setResponseCode(302)
-                .addHeader("Location", server.url(finalPath).toString())
-        )
-        server.enqueue(
-            MockResponse()
-                .setResponseCode(200)
-                .setBody(
-                    """
-                    <script>AF_initDataCallback({key:'ds:1',data:[null,[
-                      ["wp-1", ["https://lh3.googleusercontent.com/pw/AP1GczFreshUrlNumberOne1234567890", 1440, 3200], 100, "x", 0, 200],
-                      ["wp-2", ["https://lh3.googleusercontent.com/pw/AP1GczFreshUrlNumberTwo1234567890", 1080, 1920], 300, "y", 0, 400]
-                    ],"tok",["id","My Walls"]],sideChannel:{}});</script>
-                    """.trimIndent()
-                )
-        )
+        val userAgents = mutableListOf<String?>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                userAgents.add(request.getHeader("User-Agent"))
+                return when (request.path) {
+                    "/album1" -> MockResponse().setResponseCode(200).setBody(
+                        """
+                        <script>AF_initDataCallback({key:'ds:1',data:[null,[
+                          ["wp-shared", ["$sharedBase", 2160, 3840], 100, "x", 0, 200],
+                          ["wp-u1", ["$unique1", 1440, 3200], 300, "y", 0, 400]
+                        ],"tok",["id","Album One"]],sideChannel:{}});</script>
+                        """.trimIndent()
+                    )
+                    "/legacy-goo-gl" -> MockResponse()
+                        .setResponseCode(302)
+                        .addHeader("Location", server.url("/share/final-album-2").toString())
+                    "/share/final-album-2" -> MockResponse().setResponseCode(200).setBody(
+                        """
+                        <script>AF_initDataCallback({key:'ds:1',data:[null,[
+                          ["wp-shared-dup", ["$sharedBase", 2160, 3840], 100, "x", 0, 200],
+                          ["wp-u2", ["$unique2", 1080, 1920], 500, "z", 0, 600]
+                        ],"tok",["id","Album Two"]],sideChannel:{}});</script>
+                        """.trimIndent()
+                    )
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
 
-        val result = repository.syncAlbum(server.url("/short").toString())
+        val summary = repository.syncAllEnabledAlbums()
 
-        assertTrue(result.isSuccess)
-        val syncResult = result.getOrThrow()
-        assertEquals(2, syncResult.totalCount)
-        assertEquals("My Walls", syncResult.albumTitle)
-        assertEquals(123_456_789L, syncResult.syncedAtMs)
-
-        val firstRequest = server.takeRequest()
-        assertEquals("/short", firstRequest.path)
-        assertEquals(AlbumScraperRepository.DESKTOP_USER_AGENT, firstRequest.getHeader("User-Agent"))
-
-        val secondRequest = server.takeRequest()
-        assertEquals(finalPath, secondRequest.path)
+        assertEquals(2, summary.totalAlbumsAttempted)
+        assertEquals(2, summary.succeededAlbums)
+        assertTrue(summary.failedAlbums.isEmpty())
+        assertEquals(3, summary.totalWallpapers)
+        assertTrue(userAgents.all { it == AlbumScraperRepository.DESKTOP_USER_AGENT })
 
         val stored = fakeDao.items.value
-        assertEquals(2, stored.size)
-        assertTrue(stored.first { it.id == "wp-1" }.isFavorite)
-        assertFalse(stored.first { it.id == "wp-2" }.isFavorite)
+        assertEquals(3, stored.size)
+        val shared = stored.first { it.baseUrl == sharedBase }
+        assertEquals("a1", shared.albumId)
+        assertEquals("4K", shared.resolutionLabel)
+        assertTrue(shared.isFavorite)
+        assertFalse(stored.first { it.id == "wp-u1" }.isFavorite)
+        assertEquals("a2", stored.first { it.id == "wp-u2" }.albumId)
     }
 
     @Test
-    fun returnsFailureOnHttpError() = runTest {
-        server.enqueue(MockResponse().setResponseCode(500))
+    fun partialAlbumFailurePreservesFailedAlbumCacheAndUpdatesWorkingAlbum() = runTest {
+        val cachedUrl = "https://lh3.googleusercontent.com/pw/AP1GczCachedFailingAlbumPhoto123456"
+        val freshUrl = "https://lh3.googleusercontent.com/pw/AP1GczFreshWorkingAlbumPhoto123456"
 
-        val result = repository.syncAlbum(server.url("/broken").toString())
-        assertTrue(result.isFailure)
+        fakeAlbumDao.upsertAll(
+            listOf(
+                WallpaperAlbumEntity("ok", "Working", server.url("/ok").toString(), true, true, 0, null, 0, null),
+                WallpaperAlbumEntity("fail", "Failing", server.url("/fail").toString(), true, true, 1, 999L, 1, null),
+            )
+        )
+        fakeDao.upsertAll(
+            listOf(
+                WallpaperEntity(
+                    id = "cached-1",
+                    baseUrl = cachedUrl,
+                    thumbnailUrl = "$cachedUrl=w600",
+                    originalUrl = "$cachedUrl=s0",
+                    width = 1080,
+                    height = 2400,
+                    createdAtMs = 1L,
+                    addedAtMs = 1L,
+                    sortOrder = 0,
+                    isFavorite = true,
+                    albumId = "fail",
+                    albumName = "Failing",
+                )
+            )
+        )
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                return when (request.path) {
+                    "/ok" -> MockResponse().setResponseCode(200).setBody(
+                        """
+                        <script>AF_initDataCallback({key:'ds:1',data:[null,[
+                          ["fresh-1", ["$freshUrl", 2160, 4096], 500, "x", 0, 500]
+                        ],"tok",["id","Working"]],sideChannel:{}});</script>
+                        """.trimIndent()
+                    )
+                    else -> MockResponse().setResponseCode(500)
+                }
+            }
+        }
+
+        val summary = repository.syncAllEnabledAlbums()
+
+        assertEquals(2, summary.totalAlbumsAttempted)
+        assertEquals(1, summary.succeededAlbums)
+        assertEquals(1, summary.failedAlbums.size)
+        assertEquals("Failing", summary.failedAlbums.first().first)
+
+        val storedIds = fakeDao.items.value.map { it.id }.toSet()
+        assertEquals(setOf("fresh-1", "cached-1"), storedIds)
+        assertTrue(fakeAlbumDao.getById("fail")?.lastError != null)
+        assertEquals(null, fakeAlbumDao.getById("ok")?.lastError)
     }
 
     private class FakeSyncSettingsStore : SyncSettingsStore {
@@ -129,10 +227,70 @@ class AlbumScraperRepositoryTest {
         }
     }
 
-    private class FakeWallpaperDao : WallpaperDao {
+    private class FakeWallpaperAlbumDao : WallpaperAlbumDao {
+        val albums = MutableStateFlow<List<WallpaperAlbumEntity>>(emptyList())
+
+        override fun observeAll(): Flow<List<WallpaperAlbumEntity>> = albums
+        override suspend fun getAll(): List<WallpaperAlbumEntity> = albums.value
+        override suspend fun getEnabled(): List<WallpaperAlbumEntity> =
+            albums.value.filter { it.isEnabled }.sortedBy { it.sortOrder }
+
+        override suspend fun getById(id: String): WallpaperAlbumEntity? =
+            albums.value.firstOrNull { it.id == id }
+
+        override suspend fun count(): Int = albums.value.size
+
+        override suspend fun upsert(album: WallpaperAlbumEntity) {
+            val map = albums.value.associateBy { it.id }.toMutableMap()
+            map[album.id] = album
+            albums.value = map.values.sortedBy { it.sortOrder }
+        }
+
+        override suspend fun upsertAll(albums: List<WallpaperAlbumEntity>) {
+            val map = this.albums.value.associateBy { it.id }.toMutableMap()
+            albums.forEach { map[it.id] = it }
+            this.albums.value = map.values.sortedBy { it.sortOrder }
+        }
+
+        override suspend fun updateName(id: String, name: String) {
+            albums.value = albums.value.map { if (it.id == id) it.copy(name = name) else it }
+        }
+
+        override suspend fun updateUrl(id: String, url: String) {
+            albums.value = albums.value.map { if (it.id == id) it.copy(url = url, lastError = null) else it }
+        }
+
+        override suspend fun setEnabled(id: String, enabled: Boolean) {
+            albums.value = albums.value.map { if (it.id == id) it.copy(isEnabled = enabled) else it }
+        }
+
+        override suspend fun updateSyncSuccess(id: String, syncedAtMs: Long, itemCount: Int) {
+            albums.value = albums.value.map {
+                if (it.id == id) it.copy(lastSyncedAtMs = syncedAtMs, itemCount = itemCount, lastError = null) else it
+            }
+        }
+
+        override suspend fun updateSyncError(id: String, error: String?) {
+            albums.value = albums.value.map { if (it.id == id) it.copy(lastError = error) else it }
+        }
+
+        override suspend fun deleteById(id: String) {
+            albums.value = albums.value.filterNot { it.id == id }
+        }
+    }
+
+    private class FakeWallpaperDao(
+        private val albumDao: FakeWallpaperAlbumDao,
+    ) : WallpaperDao {
         val items = MutableStateFlow<List<WallpaperEntity>>(emptyList())
 
         override fun observeAll(): Flow<List<WallpaperEntity>> = items
+        override fun observeEnabled(): Flow<List<WallpaperEntity>> =
+            combine(items, albumDao.albums) { list, albums ->
+                val enabledIds = albums.filter { it.isEnabled }.map { it.id }.toSet()
+                list.filter { it.albumId in enabledIds }
+            }
+
         override fun observeFavorites(): Flow<List<WallpaperEntity>> =
             items.map { list -> list.filter { it.isFavorite } }
 
@@ -148,8 +306,33 @@ class AlbumScraperRepositoryTest {
         override suspend fun getFavoriteBaseUrls(): List<String> =
             items.value.filter { it.isFavorite }.map { it.baseUrl }
 
+        override suspend fun getBaseUrlsExcludingAlbum(albumId: String): List<String> =
+            items.value.filter { it.albumId != albumId }.map { it.baseUrl }
+
         override suspend fun setFavorite(id: String, isFavorite: Boolean) {
             items.value = items.value.map { if (it.id == id) it.copy(isFavorite = isFavorite) else it }
+        }
+
+        override suspend fun updateAlbumNameForAlbum(albumId: String, newName: String) {
+            items.value = items.value.map { if (it.albumId == albumId) it.copy(albumName = newName) else it }
+        }
+
+        override suspend fun updateDimensionsAndTitle(
+            id: String,
+            width: Int,
+            height: Int,
+            resolutionLabel: String,
+            title: String,
+        ) {
+            items.value = items.value.map {
+                if (it.id == id) {
+                    it.copy(width = width, height = height, resolutionLabel = resolutionLabel, title = title)
+                } else it
+            }
+        }
+
+        override suspend fun deleteByAlbumId(albumId: String) {
+            items.value = items.value.filterNot { it.albumId == albumId }
         }
 
         override suspend fun clearAll() {
