@@ -1,0 +1,86 @@
+package com.dipti.ariwall.di
+
+import android.content.Context
+import com.dipti.ariwall.data.cache.CoilImageLoaderFactory
+import com.dipti.ariwall.data.cache.OriginalImageCache
+import com.dipti.ariwall.data.local.AriWallDatabase
+import com.dipti.ariwall.data.local.UserPreferencesRepository
+import com.dipti.ariwall.data.media.MediaStoreSaver
+import com.dipti.ariwall.data.media.WallpaperApplier
+import com.dipti.ariwall.data.media.WallpaperShareHelper
+import com.dipti.ariwall.data.remote.AlbumScraperRepository
+import com.dipti.ariwall.domain.repository.WallpaperRepository
+import com.dipti.ariwall.domain.usecase.ApplyWallpaperUseCase
+import com.dipti.ariwall.domain.usecase.ClearCacheUseCase
+import com.dipti.ariwall.domain.usecase.DownloadWallpaperUseCase
+import com.dipti.ariwall.domain.usecase.GetWallpapersUseCase
+import com.dipti.ariwall.domain.usecase.ShareWallpaperUseCase
+import com.dipti.ariwall.domain.usecase.SyncAlbumUseCase
+import com.dipti.ariwall.domain.usecase.ToggleFavoriteUseCase
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
+
+class AppContainer(context: Context) {
+
+    private val appContext = context.applicationContext
+
+    val okHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(45, TimeUnit.SECONDS)
+            .writeTimeout(20, TimeUnit.SECONDS)
+            .build()
+    }
+
+    val database: AriWallDatabase by lazy {
+        AriWallDatabase.create(appContext)
+    }
+
+    val userPreferencesRepository: UserPreferencesRepository by lazy {
+        UserPreferencesRepository(appContext)
+    }
+
+    val imageLoaderFactory: CoilImageLoaderFactory by lazy {
+        CoilImageLoaderFactory(appContext, okHttpClient)
+    }
+
+    val originalImageCache: OriginalImageCache by lazy {
+        OriginalImageCache(
+            cacheDir = imageLoaderFactory.originalsRawDir,
+            okHttpClient = okHttpClient,
+        )
+    }
+
+    val wallpaperRepository: WallpaperRepository by lazy {
+        AlbumScraperRepository(
+            okHttpClient = okHttpClient,
+            wallpaperDao = database.wallpaperDao(),
+            preferencesRepository = userPreferencesRepository,
+        )
+    }
+
+    private val wallpaperApplier: WallpaperApplier by lazy {
+        WallpaperApplier(appContext)
+    }
+
+    private val mediaStoreSaver: MediaStoreSaver by lazy {
+        MediaStoreSaver(appContext)
+    }
+
+    private val wallpaperShareHelper: WallpaperShareHelper by lazy {
+        WallpaperShareHelper(
+            context = appContext,
+            sharedDir = imageLoaderFactory.sharedWallpapersDir,
+        )
+    }
+
+    val syncAlbumUseCase: SyncAlbumUseCase by lazy { SyncAlbumUseCase(wallpaperRepository) }
+    val getWallpapersUseCase: GetWallpapersUseCase by lazy { GetWallpapersUseCase(wallpaperRepository) }
+    val toggleFavoriteUseCase: ToggleFavoriteUseCase by lazy { ToggleFavoriteUseCase(wallpaperRepository) }
+    val applyWallpaperUseCase: ApplyWallpaperUseCase by lazy { ApplyWallpaperUseCase(wallpaperApplier) }
+    val downloadWallpaperUseCase: DownloadWallpaperUseCase by lazy { DownloadWallpaperUseCase(mediaStoreSaver) }
+    val shareWallpaperUseCase: ShareWallpaperUseCase by lazy { ShareWallpaperUseCase(wallpaperShareHelper) }
+    val clearCacheUseCase: ClearCacheUseCase by lazy { ClearCacheUseCase(imageLoaderFactory) }
+}
