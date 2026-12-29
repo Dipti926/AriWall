@@ -12,6 +12,9 @@
 </p>
 
 <p align="center">
+  <a href="https://dipti926.github.io/AriWall/">
+    <img src="https://img.shields.io/badge/Landing_Page-Live_Site-F0A8D8?style=for-the-badge&logo=githubpages&logoColor=0C0C0F&labelColor=111116" alt="Live Landing Page" />
+  </a>
   <a href="https://github.com/Dipti926/AriWall/releases/latest">
     <img src="https://img.shields.io/github/v/release/Dipti926/AriWall?style=for-the-badge&logo=github&color=7EE8FA&labelColor=111116" alt="Latest Release" />
   </a>
@@ -24,6 +27,7 @@
 </p>
 
 <p align="center">
+  <a href="https://dipti926.github.io/AriWall/"><strong>Live Landing Page</strong></a> •
   <a href="#-purpose--vision">Purpose</a> •
   <a href="#-screenshots">Screenshots</a> •
   <a href="#-key-features">Features</a> •
