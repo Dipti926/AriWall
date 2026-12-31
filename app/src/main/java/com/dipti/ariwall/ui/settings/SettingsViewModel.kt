@@ -13,6 +13,7 @@ import com.dipti.ariwall.domain.model.AutoRotateSource
 import com.dipti.ariwall.domain.model.OriginalImageInfo
 import com.dipti.ariwall.domain.model.UserSettings
 import com.dipti.ariwall.domain.model.WallpaperAlbum
+import com.dipti.ariwall.domain.model.WallpaperSource
 import com.dipti.ariwall.domain.model.WallpaperTarget
 import com.dipti.ariwall.domain.repository.WallpaperRepository
 import com.dipti.ariwall.domain.usecase.ClearCacheUseCase
@@ -33,6 +34,11 @@ data class SettingsUiState(
     val totalWallpapers: Int = 0,
     val galleryFolderName: String = UserSettings.DEFAULT_GALLERY_FOLDER,
     val dohEnabled: Boolean = false,
+    val enabledSourceIds: Set<String> = WallpaperSource.defaultEnabledIds(),
+    val unsplashAccessKey: String = "",
+    val pexelsApiKey: String = "",
+    val wallhavenApiKey: String = "",
+    val githubToken: String = "",
     val autoRotateEnabled: Boolean = false,
     val autoRotateIntervalHours: Int = UserSettings.DEFAULT_AUTO_ROTATE_INTERVAL_HOURS,
     val autoRotateTarget: WallpaperTarget = WallpaperTarget.BOTH,
@@ -86,6 +92,11 @@ class SettingsViewModel(
                         totalWallpapers = enabledCount,
                         galleryFolderName = settings.galleryFolderName,
                         dohEnabled = settings.dohEnabled,
+                        enabledSourceIds = settings.enabledSourceIds,
+                        unsplashAccessKey = settings.unsplashAccessKey,
+                        pexelsApiKey = settings.pexelsApiKey,
+                        wallhavenApiKey = settings.wallhavenApiKey,
+                        githubToken = settings.githubToken,
                         autoRotateEnabled = settings.autoRotateEnabled,
                         autoRotateIntervalHours = settings.autoRotateIntervalHours,
                         autoRotateTarget = settings.autoRotateTarget,
@@ -243,6 +254,32 @@ class SettingsViewModel(
     fun toggleDoh(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.updateDohEnabled(enabled)
+        }
+    }
+
+    fun toggleSourceEnabled(source: WallpaperSource, enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.updateSourceEnabled(source, enabled)
+        }
+    }
+
+    fun saveApiKeys(
+        unsplashKey: String,
+        pexelsKey: String,
+        wallhavenKey: String,
+        githubToken: String,
+    ) {
+        viewModelScope.launch {
+            preferencesRepository.updateUnsplashAccessKey(unsplashKey)
+            preferencesRepository.updatePexelsApiKey(pexelsKey)
+            preferencesRepository.updateWallhavenApiKey(wallhavenKey)
+            preferencesRepository.updateGitHubToken(githubToken)
+            _uiState.update {
+                it.copy(
+                    statusMessage = "API keys saved securely.",
+                    isStatusError = false,
+                )
+            }
         }
     }
 

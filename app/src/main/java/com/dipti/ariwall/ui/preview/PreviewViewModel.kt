@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.dipti.ariwall.data.cache.OriginalImageCache
+import com.dipti.ariwall.data.remote.UnifiedWallpaperRepository
 import com.dipti.ariwall.domain.model.ExpiredImageUrlException
 import com.dipti.ariwall.domain.model.OriginalImageInfo
 import com.dipti.ariwall.domain.model.Wallpaper
@@ -49,6 +50,7 @@ data class PreviewUiState(
 class PreviewViewModel(
     private val wallpaperId: String,
     private val wallpaperRepository: WallpaperRepository,
+    private val unifiedWallpaperRepository: UnifiedWallpaperRepository,
     private val originalImageCache: OriginalImageCache,
     private val toggleFavoriteUseCase: ToggleFavoriteUseCase,
     private val applyWallpaperUseCase: ApplyWallpaperUseCase,
@@ -172,6 +174,9 @@ class PreviewViewModel(
             _uiState.update { it.copy(isApplying = true, applyingTarget = target) }
             applyWallpaperUseCase(info.file, target)
                 .onSuccess {
+                    _uiState.value.wallpaper?.let { wall ->
+                        viewModelScope.launch { unifiedWallpaperRepository.triggerDownloadIfNeeded(wall) }
+                    }
                     _uiState.update {
                         it.copy(isApplying = false, applyingTarget = null, showSetSheet = false)
                     }
@@ -205,6 +210,7 @@ class PreviewViewModel(
                 mimeType = info.mimeType,
             )
                 .onSuccess { savedUri ->
+                    viewModelScope.launch { unifiedWallpaperRepository.triggerDownloadIfNeeded(wallpaper) }
                     _uiState.update { it.copy(isDownloading = false) }
                     _events.emit(
                         PreviewEvent.ShowMessage(
@@ -263,6 +269,7 @@ class PreviewViewModel(
     class Factory(
         private val wallpaperId: String,
         private val wallpaperRepository: WallpaperRepository,
+        private val unifiedWallpaperRepository: UnifiedWallpaperRepository,
         private val originalImageCache: OriginalImageCache,
         private val toggleFavoriteUseCase: ToggleFavoriteUseCase,
         private val applyWallpaperUseCase: ApplyWallpaperUseCase,
@@ -274,6 +281,7 @@ class PreviewViewModel(
             return PreviewViewModel(
                 wallpaperId = wallpaperId,
                 wallpaperRepository = wallpaperRepository,
+                unifiedWallpaperRepository = unifiedWallpaperRepository,
                 originalImageCache = originalImageCache,
                 toggleFavoriteUseCase = toggleFavoriteUseCase,
                 applyWallpaperUseCase = applyWallpaperUseCase,

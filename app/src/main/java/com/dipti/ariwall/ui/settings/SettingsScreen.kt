@@ -30,6 +30,8 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
@@ -65,6 +67,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dipti.ariwall.BuildConfig
@@ -73,6 +76,7 @@ import com.dipti.ariwall.domain.model.AutoRotateSource
 import com.dipti.ariwall.domain.model.UserSettings
 import com.dipti.ariwall.domain.model.WallpaperAlbum
 import com.dipti.ariwall.domain.model.WallpaperCategory
+import com.dipti.ariwall.domain.model.WallpaperSource
 import com.dipti.ariwall.domain.model.WallpaperTarget
 import com.dipti.ariwall.ui.components.ExpressiveTopBar
 import java.text.SimpleDateFormat
@@ -92,6 +96,8 @@ fun SettingsScreen(
     onToggleDynamicColor: (Boolean) -> Unit,
     onToggleTrueOledDark: (Boolean) -> Unit,
     onToggleDoh: (Boolean) -> Unit,
+    onToggleSourceEnabled: (WallpaperSource, Boolean) -> Unit,
+    onSaveApiKeys: (String, String, String, String) -> Unit,
     onToggleAutoRotate: (Boolean) -> Unit,
     onAutoRotateIntervalChange: (Int) -> Unit,
     onAutoRotateTargetChange: (WallpaperTarget) -> Unit,
@@ -141,6 +147,143 @@ fun SettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            // Sources & API Keys Section
+            item(key = "sources-api-keys-card") {
+                SettingsGroupCard(
+                    icon = Icons.Rounded.Hub,
+                    title = "Sources & API Keys",
+                    subtitle = "${uiState.enabledSourceIds.size}/${WallpaperSource.entries.size} sources enabled • API keys encrypted with Android Keystore",
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        WallpaperSource.entries.forEach { source ->
+                            val isEnabled = source.id in uiState.enabledSourceIds
+                            val hasRequiredKey = when (source) {
+                                WallpaperSource.UNSPLASH -> uiState.unsplashAccessKey.isNotBlank()
+                                WallpaperSource.PEXELS -> uiState.pexelsApiKey.isNotBlank()
+                                else -> true
+                            }
+                            val statusLabel = when {
+                                !isEnabled -> "Disabled"
+                                source.requiresApiKey && !hasRequiredKey -> "Needs API Key"
+                                else -> "Active"
+                            }
+                            val statusColor = when {
+                                !isEnabled -> MaterialTheme.colorScheme.onSurfaceVariant
+                                source.requiresApiKey && !hasRequiredKey -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.secondary
+                            }
+
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                                ),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                        Text(
+                                            text = source.shortLabel,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = statusLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = statusColor,
+                                        )
+                                    }
+                                    Switch(
+                                        checked = isEnabled,
+                                        onCheckedChange = { enabled ->
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onToggleSourceEnabled(source, enabled)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    var unsplashInput by remember(uiState.unsplashAccessKey) { mutableStateOf(uiState.unsplashAccessKey) }
+                    var pexelsInput by remember(uiState.pexelsApiKey) { mutableStateOf(uiState.pexelsApiKey) }
+                    var wallhavenInput by remember(uiState.wallhavenApiKey) { mutableStateOf(uiState.wallhavenApiKey) }
+                    var githubInput by remember(uiState.githubToken) { mutableStateOf(uiState.githubToken) }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = unsplashInput,
+                            onValueChange = { unsplashInput = it },
+                            label = { Text("Unsplash Access Key") },
+                            placeholder = { Text("Required for Unsplash") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = pexelsInput,
+                            onValueChange = { pexelsInput = it },
+                            label = { Text("Pexels API Key") },
+                            placeholder = { Text("Required for Pexels") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = wallhavenInput,
+                            onValueChange = { wallhavenInput = it },
+                            label = { Text("Wallhaven API Key (Optional)") },
+                            placeholder = { Text("Works without a key") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = githubInput,
+                            onValueChange = { githubInput = it },
+                            label = { Text("GitHub Token (Optional)") },
+                            placeholder = { Text("Raises API rate limits") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        Button(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onSaveApiKeys(unsplashInput, pexelsInput, wallhavenInput, githubInput)
+                            },
+                            shape = RoundedCornerShape(24.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Key,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.size(8.dp))
+                            Text("Save API Keys Securely")
+                        }
+                    }
+                }
+            }
+
             // Albums Manager Section
             item(key = "albums-manager-card") {
                 SettingsGroupCard(

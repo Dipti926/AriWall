@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.dipti.ariwall.domain.model.Wallpaper
 import com.dipti.ariwall.domain.model.WallpaperAlbum
+import com.dipti.ariwall.domain.model.WallpaperSource
 
 @Entity(tableName = "wallpapers")
 data class WallpaperEntity(
@@ -37,6 +38,17 @@ data class WallpaperEntity(
     val categoryTags: String = "",
     @ColumnInfo(name = "darkness_score")
     val darknessScore: Float = -1f,
+    val source: String = WallpaperSource.GOOGLE_PHOTOS.id,
+    @ColumnInfo(name = "author_name")
+    val authorName: String? = null,
+    @ColumnInfo(name = "author_url")
+    val authorUrl: String? = null,
+    @ColumnInfo(name = "download_trigger_url")
+    val downloadTriggerUrl: String? = null,
+    @ColumnInfo(name = "dominant_color_hex")
+    val dominantColorHex: String? = null,
+    @ColumnInfo(name = "folder_category")
+    val folderCategory: String? = null,
 )
 
 fun WallpaperEntity.toDomain(): Wallpaper = Wallpaper(
@@ -56,4 +68,35 @@ fun WallpaperEntity.toDomain(): Wallpaper = Wallpaper(
     resolutionLabel = resolutionLabel,
     categoryTags = categoryTags,
     darknessScore = darknessScore,
+    source = WallpaperSource.fromId(source),
+    authorName = authorName,
+    authorUrl = authorUrl,
+    downloadTriggerUrl = downloadTriggerUrl,
+    dominantColorHex = dominantColorHex,
+    folderCategory = folderCategory,
+)
+
+fun Wallpaper.toEntity(): WallpaperEntity = WallpaperEntity(
+    id = id,
+    baseUrl = baseUrl,
+    thumbnailUrl = thumbnailUrl,
+    originalUrl = originalUrl,
+    width = width,
+    height = height,
+    createdAtMs = createdAtMs,
+    addedAtMs = addedAtMs,
+    sortOrder = sortOrder,
+    isFavorite = isFavorite,
+    albumId = albumId,
+    albumName = albumName,
+    title = title,
+    resolutionLabel = resolutionLabel,
+    categoryTags = categoryTags,
+    darknessScore = darknessScore,
+    source = source.id,
+    authorName = authorName,
+    authorUrl = authorUrl,
+    downloadTriggerUrl = downloadTriggerUrl,
+    dominantColorHex = dominantColorHex,
+    folderCategory = folderCategory,
 )

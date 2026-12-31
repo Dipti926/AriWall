@@ -34,7 +34,7 @@ class CategoriesViewModel(
         .map { it.selectedSourceAlbumId }
 
     val uiState: StateFlow<CategoriesUiState> = combine(
-        wallpaperRepository.observeEnabledWallpapers(),
+        wallpaperRepository.observeWallpapers(),
         enabledAlbums,
         selectedAlbumIdFlow,
     ) { allWallpapers, albums, persistedAlbumId ->

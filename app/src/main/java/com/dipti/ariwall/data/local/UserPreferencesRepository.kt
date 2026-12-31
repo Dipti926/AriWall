@@ -9,9 +9,11 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.dipti.ariwall.domain.model.AutoRotateSource
 import com.dipti.ariwall.domain.model.UserSettings
+import com.dipti.ariwall.domain.model.WallpaperSource
 import com.dipti.ariwall.domain.model.WallpaperTarget
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -68,6 +70,12 @@ class UserPreferencesRepository(
                 autoRotateSourceId = prefs[KEY_AUTO_ROTATE_SOURCE_ID]?.takeIf { it.isNotBlank() },
                 autoRotateAllowMetered = prefs[KEY_AUTO_ROTATE_ALLOW_METERED] ?: false,
                 autoRotateLastRotatedAtMs = prefs[KEY_AUTO_ROTATE_LAST_ROTATED_MS],
+                enabledSourceIds = prefs[KEY_ENABLED_SOURCE_IDS]
+                    ?: WallpaperSource.defaultEnabledIds(),
+                unsplashAccessKey = SecureKeyStore.decrypt(prefs[KEY_UNSPLASH_ACCESS_KEY]),
+                pexelsApiKey = SecureKeyStore.decrypt(prefs[KEY_PEXELS_API_KEY]),
+                wallhavenApiKey = SecureKeyStore.decrypt(prefs[KEY_WALLHAVEN_API_KEY]),
+                githubToken = SecureKeyStore.decrypt(prefs[KEY_GITHUB_TOKEN]),
             )
         }
 
@@ -138,6 +146,46 @@ class UserPreferencesRepository(
         }
     }
 
+    suspend fun updateSourceEnabled(source: WallpaperSource, enabled: Boolean) {
+        dataStore.edit { prefs ->
+            val current = (prefs[KEY_ENABLED_SOURCE_IDS] ?: WallpaperSource.defaultEnabledIds()).toMutableSet()
+            if (enabled) current.add(source.id) else current.remove(source.id)
+            prefs[KEY_ENABLED_SOURCE_IDS] = current
+        }
+    }
+
+    suspend fun updateUnsplashAccessKey(key: String) {
+        dataStore.edit { prefs ->
+            val trimmed = key.trim()
+            if (trimmed.isEmpty()) prefs.remove(KEY_UNSPLASH_ACCESS_KEY)
+            else prefs[KEY_UNSPLASH_ACCESS_KEY] = SecureKeyStore.encrypt(trimmed)
+        }
+    }
+
+    suspend fun updatePexelsApiKey(key: String) {
+        dataStore.edit { prefs ->
+            val trimmed = key.trim()
+            if (trimmed.isEmpty()) prefs.remove(KEY_PEXELS_API_KEY)
+            else prefs[KEY_PEXELS_API_KEY] = SecureKeyStore.encrypt(trimmed)
+        }
+    }
+
+    suspend fun updateWallhavenApiKey(key: String) {
+        dataStore.edit { prefs ->
+            val trimmed = key.trim()
+            if (trimmed.isEmpty()) prefs.remove(KEY_WALLHAVEN_API_KEY)
+            else prefs[KEY_WALLHAVEN_API_KEY] = SecureKeyStore.encrypt(trimmed)
+        }
+    }
+
+    suspend fun updateGitHubToken(token: String) {
+        dataStore.edit { prefs ->
+            val trimmed = token.trim()
+            if (trimmed.isEmpty()) prefs.remove(KEY_GITHUB_TOKEN)
+            else prefs[KEY_GITHUB_TOKEN] = SecureKeyStore.encrypt(trimmed)
+        }
+    }
+
     suspend fun updateSelectedSourceAlbumId(albumId: String?) {
         dataStore.edit { prefs ->
             if (albumId.isNullOrBlank()) {
@@ -188,5 +236,10 @@ class UserPreferencesRepository(
         val KEY_AUTO_ROTATE_SOURCE_ID = stringPreferencesKey("auto_rotate_source_id")
         val KEY_AUTO_ROTATE_ALLOW_METERED = booleanPreferencesKey("auto_rotate_allow_metered")
         val KEY_AUTO_ROTATE_LAST_ROTATED_MS = longPreferencesKey("auto_rotate_last_rotated_ms")
+        val KEY_ENABLED_SOURCE_IDS = stringSetPreferencesKey("enabled_source_ids")
+        val KEY_UNSPLASH_ACCESS_KEY = stringPreferencesKey("unsplash_access_key")
+        val KEY_PEXELS_API_KEY = stringPreferencesKey("pexels_api_key")
+        val KEY_WALLHAVEN_API_KEY = stringPreferencesKey("wallhaven_api_key")
+        val KEY_GITHUB_TOKEN = stringPreferencesKey("github_token")
     }
 }

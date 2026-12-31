@@ -12,7 +12,16 @@ import com.dipti.ariwall.data.media.WallpaperShareHelper
 import com.dipti.ariwall.data.remote.AlbumScraperRepository
 import com.dipti.ariwall.data.remote.GitHubUpdateChecker
 import com.dipti.ariwall.data.remote.ToggleableDns
+import com.dipti.ariwall.data.remote.UnifiedWallpaperRepository
+import com.dipti.ariwall.data.remote.providers.BackieeProvider
+import com.dipti.ariwall.data.remote.providers.GitHubRepoProvider
+import com.dipti.ariwall.data.remote.providers.GooglePhotosWallpaperProvider
+import com.dipti.ariwall.data.remote.providers.PexelsProvider
+import com.dipti.ariwall.data.remote.providers.UnsplashProvider
+import com.dipti.ariwall.data.remote.providers.WallhavenProvider
+import com.dipti.ariwall.data.remote.providers.WallpaperProvider
 import com.dipti.ariwall.data.sync.ForegroundAutoSyncController
+import com.dipti.ariwall.domain.model.WallpaperSource
 import com.dipti.ariwall.domain.repository.WallpaperRepository
 import com.dipti.ariwall.domain.usecase.ApplyWallpaperUseCase
 import com.dipti.ariwall.domain.usecase.ClearCacheUseCase
@@ -81,6 +90,46 @@ class AppContainer(context: Context) {
             wallpaperDao = database.wallpaperDao(),
             wallpaperAlbumDao = database.wallpaperAlbumDao(),
             preferencesRepository = userPreferencesRepository,
+        )
+    }
+
+    val wallpaperProviders: List<WallpaperProvider> by lazy {
+        listOf(
+            GooglePhotosWallpaperProvider(wallpaperRepository),
+            WallhavenProvider(okHttpClient),
+            UnsplashProvider(okHttpClient),
+            PexelsProvider(okHttpClient),
+            BackieeProvider(okHttpClient),
+            GitHubRepoProvider(
+                source = WallpaperSource.GITHUB_DHARMX,
+                owner = "dharmx",
+                repo = "walls",
+                okHttpClient = okHttpClient,
+                treeCacheDao = database.gitHubTreeCacheDao(),
+            ),
+            GitHubRepoProvider(
+                source = WallpaperSource.GITHUB_MAKCCR,
+                owner = "makccr",
+                repo = "wallpapers",
+                okHttpClient = okHttpClient,
+                treeCacheDao = database.gitHubTreeCacheDao(),
+            ),
+            GitHubRepoProvider(
+                source = WallpaperSource.GITHUB_MILES,
+                owner = "MilesCorporate",
+                repo = "The-Wallpaper-Collection",
+                okHttpClient = okHttpClient,
+                treeCacheDao = database.gitHubTreeCacheDao(),
+            ),
+        )
+    }
+
+    val unifiedWallpaperRepository: UnifiedWallpaperRepository by lazy {
+        UnifiedWallpaperRepository(
+            providers = wallpaperProviders,
+            wallpaperDao = database.wallpaperDao(),
+            preferencesRepository = userPreferencesRepository,
+            okHttpClient = okHttpClient,
         )
     }
 

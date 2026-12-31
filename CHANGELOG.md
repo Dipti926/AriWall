@@ -5,6 +5,33 @@ All notable changes to **AriWall** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-12-31
+
+### Added
+- **Unified Multi-Source Wallpaper Architecture (8 Active Sources)**
+  - Added `WallpaperSource` enum, source-prefixed `Wallpaper.id` (`WallpaperItem` alias) to prevent Room/LazyGrid collisions, and `WallpaperProvider` interface implemented across **all 8 sources**:
+    1. **Google Photos** (all 3 configured albums preserved intact)
+    2. **Wallhaven** (`wallhaven.cc/api/v1/search`, works out-of-the-box without an API key for SFW, optional `X-API-Key`, supports `atleast=3840x2160` 4K & portrait/landscape ratios)
+    3. **Unsplash** (`api.unsplash.com`, optional Access Key in Settings, author attribution pill, silent background `download_location` GET on download/apply)
+    4. **Pexels** (`api.pexels.com/v1`, optional API Key in Settings, photographer attribution pill & `avg_color`)
+    5. **backiee** (`BackieeProvider`, curated 4K/5K/8K public listings with isolated error handling)
+    6. **dharmx/walls** (`GitHubRepoProvider` with Git Trees API, 24h Room cache, folder-derived categories)
+    7. **makccr/wallpapers** (`GitHubRepoProvider` with Git Trees API & 24h Room cache)
+    8. **MilesCorporate/The-Wallpaper-Collection** (`GitHubRepoProvider` with Git Trees API & 24h Room cache)
+- **Paging 3, Concurrent Fetch & Failure Isolation**
+  - Added `UnifiedWallpaperRepository` and `UnifiedWallpaperPagingSource` (Paging 3) with **Single-Source Mode** and **All Sources Mode** (concurrent `coroutineScope` + `async` + `awaitAll`, round-robin interleaving, and non-blocking warning banner for failed/unconfigured sources).
+- **Room v4 Schema Migration & Encrypted API Keys**
+  - Added `MIGRATION_3_4` extending `wallpapers` with `source`, `author_name`, `author_url`, `download_trigger_url`, `dominant_color_hex`, and `folder_category`, plus new `github_repo_tree_cache` table — preserving all existing Favorites and Google Photos albums.
+  - Added `SecureKeyStore` (Android Keystore AES-256-GCM) to encrypt optional API keys (Unsplash, Pexels, Wallhaven, GitHub Token) at rest in DataStore.
+- **UI, Categories, Search & Settings Integration**
+  - Added `SourceSelectorChipRow` at the top of Home feed (`All` + all 8 sources + `4K Only`, `Portrait`, `Landscape` chips).
+  - Updated **Categories** and **Interactive Search Modal** to index all cached multi-source wallpapers, GitHub folder categories, and author/source tags.
+  - Added clickable **`"Photo by [Author] on [Source]"`** attribution pill in Fullscreen Preview.
+  - Added **Settings → Sources & API Keys** with individual toggles, live `Active / Needs API Key / Disabled` status indicators, and encrypted key inputs.
+
+### Packaging
+- Published as a **single universal signed APK** (`AriWall-v2.1.0.apk`, `versionCode = 7`) using the permanent `CN=AriWall` release keystore — installs directly over `v2.0.1` / `v2.0.0` / `v1.3.0+`.
+
 ## [2.0.1] - 2026-12-31
 
 ### Changed

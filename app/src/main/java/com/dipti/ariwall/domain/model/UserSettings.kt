@@ -17,6 +17,11 @@ data class UserSettings(
     val autoRotateSourceId: String? = null,
     val autoRotateAllowMetered: Boolean = false,
     val autoRotateLastRotatedAtMs: Long? = null,
+    val enabledSourceIds: Set<String> = WallpaperSource.defaultEnabledIds(),
+    val unsplashAccessKey: String = "",
+    val pexelsApiKey: String = "",
+    val wallhavenApiKey: String = "",
+    val githubToken: String = "",
 ) {
     companion object {
         const val DEFAULT_ALBUM_URL = "https://photos.app.goo.gl/gQRQUw3ctSGZKsLP8"

@@ -22,18 +22,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.FilterAltOff
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,27 +57,37 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.paging.LoadState
+import androidx.paging.PagingData
+import androidx.paging.compose.collectAsLazyPagingItems
 import coil3.ImageLoader
 import com.dipti.ariwall.data.sync.ForegroundSyncEvent
+import com.dipti.ariwall.domain.model.OrientationMode
 import com.dipti.ariwall.domain.model.ResolutionFilter
 import com.dipti.ariwall.domain.model.Wallpaper
+import com.dipti.ariwall.domain.model.WallpaperSource
 import com.dipti.ariwall.ui.components.AlbumFilterRow
 import com.dipti.ariwall.ui.components.ExpressiveTopBar
 import com.dipti.ariwall.ui.components.InteractiveSearchModal
-import com.dipti.ariwall.ui.components.ResolutionFilterRow
 import com.dipti.ariwall.ui.components.SearchTriggerPill
 import com.dipti.ariwall.ui.components.ShimmerPlaceholder
+import com.dipti.ariwall.ui.components.SourceSelectorChipRow
 import com.dipti.ariwall.ui.components.SourceSwitcherPill
 import com.dipti.ariwall.ui.components.WallpaperCard
 import com.dipti.ariwall.ui.components.rememberAdaptiveColumnCount
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun HomeScreen(
     uiState: HomeUiState,
+    pagedWallpapersFlow: Flow<PagingData<Wallpaper>>,
     autoSyncEvents: SharedFlow<ForegroundSyncEvent>,
     thumbnailImageLoader: ImageLoader,
+    onSelectSource: (WallpaperSource?) -> Unit,
+    onToggleFourK: () -> Unit,
+    onSelectOrientation: (OrientationMode) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onToggleSearchExpanded: () -> Unit,
     onClearSearch: () -> Unit,
@@ -96,6 +107,9 @@ fun HomeScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val gridState = rememberLazyStaggeredGridState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val pagingItems = pagedWallpapersFlow.collectAsLazyPagingItems()
+    val isPagingInitialLoading = pagingItems.loadState.refresh is LoadState.Loading && pagingItems.itemCount == 0
+    val isPagingRefreshing = uiState.isRefreshing || (pagingItems.loadState.refresh is LoadState.Loading && pagingItems.itemCount > 0)
 
     LaunchedEffect(autoSyncEvents) {
         autoSyncEvents.collect { event ->
@@ -112,9 +126,9 @@ fun HomeScreen(
     }
 
     val countBadge = when {
-        uiState.totalCount == 0 -> null
-        uiState.hasActiveFilters -> "${uiState.wallpapers.size} / ${uiState.totalCount}"
-        else -> "${uiState.totalCount}"
+        uiState.selectedSource != null -> uiState.selectedSource.shortLabel
+        uiState.totalCount > 0 -> "${uiState.totalCount}"
+        else -> null
     }
 
     Scaffold(
@@ -133,8 +147,11 @@ fun HomeScreen(
                 title = "AriWall",
                 countLabel = countBadge,
                 scrollBehavior = scrollBehavior,
-                isSyncing = uiState.isRefreshing,
-                onRefreshClick = onRefresh,
+                isSyncing = isPagingRefreshing,
+                onRefreshClick = {
+                    onRefresh()
+                    pagingItems.refresh()
+                },
                 sortRecentFirst = uiState.sortRecentFirst,
                 onToggleSortClick = onToggleSortRecent,
                 isSearchActive = uiState.isSearchExpanded,
@@ -143,8 +160,11 @@ fun HomeScreen(
         },
     ) { innerPadding ->
         PullToRefreshBox(
-            isRefreshing = uiState.isRefreshing,
-            onRefresh = onRefresh,
+            isRefreshing = isPagingRefreshing,
+            onRefresh = {
+                onRefresh()
+                pagingItems.refresh()
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
@@ -166,13 +186,27 @@ fun HomeScreen(
                 item(span = StaggeredGridItemSpan.FullLine, key = "search-bar") {
                     SearchTriggerPill(
                         query = uiState.searchQuery,
+                        placeholder = "Search all sources, 4K, AMOLED, mood...",
                         onClick = onToggleSearchExpanded,
                         onClearClick = onClearSearch,
                         modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
                     )
                 }
 
-                if (uiState.albums.isNotEmpty()) {
+                item(span = StaggeredGridItemSpan.FullLine, key = "source-chips") {
+                    SourceSelectorChipRow(
+                        selectedSource = uiState.selectedSource,
+                        enabledSourceIds = uiState.enabledSourceIds,
+                        fourKOnly = uiState.fourKOnly,
+                        orientationMode = uiState.orientationMode,
+                        onSelectSource = onSelectSource,
+                        onToggleFourK = onToggleFourK,
+                        onSelectOrientation = onSelectOrientation,
+                    )
+                }
+
+                // Show Google Photos album switcher when specifically viewing Google Photos
+                if (uiState.selectedSource == WallpaperSource.GOOGLE_PHOTOS && uiState.albums.isNotEmpty()) {
                     item(span = StaggeredGridItemSpan.FullLine, key = "source-switcher-row") {
                         Row(
                             modifier = Modifier
@@ -196,12 +230,14 @@ fun HomeScreen(
                     }
                 }
 
-                item(span = StaggeredGridItemSpan.FullLine, key = "resolution-filter-row") {
-                    ResolutionFilterRow(
-                        selectedFilter = uiState.selectedResolutionFilter,
-                        onFilterSelected = onSelectResolutionFilter,
-                        modifier = Modifier.padding(bottom = 4.dp),
-                    )
+                // Non-blocking warning banner when one or more sources fail or need an API key
+                if (uiState.sourceWarnings.isNotEmpty()) {
+                    item(span = StaggeredGridItemSpan.FullLine, key = "source-warnings-banner") {
+                        SourceWarningBanner(
+                            message = uiState.sourceWarnings.joinToString(" • "),
+                            onRetry = { pagingItems.retry() },
+                        )
+                    }
                 }
 
                 item(span = StaggeredGridItemSpan.FullLine, key = "error-banner") {
@@ -213,7 +249,10 @@ fun HomeScreen(
                         uiState.errorMessage?.let { msg ->
                             ErrorBannerCard(
                                 message = msg,
-                                onRetry = onRefresh,
+                                onRetry = {
+                                    onRefresh()
+                                    pagingItems.refresh()
+                                },
                                 onDismiss = onDismissError,
                                 modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp),
                             )
@@ -222,7 +261,7 @@ fun HomeScreen(
                 }
 
                 when {
-                    uiState.isInitialLoading -> {
+                    isPagingInitialLoading -> {
                         val skeletonRatios = listOf(0.55f, 0.72f, 0.65f, 0.52f, 0.75f, 0.58f)
                         items(skeletonRatios.size, key = { "skeleton-$it" }) { idx ->
                             ShimmerPlaceholder(
@@ -234,13 +273,29 @@ fun HomeScreen(
                         }
                     }
 
-                    uiState.wallpapers.isEmpty() -> {
+                    pagingItems.loadState.refresh is LoadState.Error && pagingItems.itemCount == 0 -> {
+                        val err = (pagingItems.loadState.refresh as LoadState.Error).error
+                        item(span = StaggeredGridItemSpan.FullLine, key = "paging-error") {
+                            EmptyAlbumState(
+                                hasCachedTotal = false,
+                                hasActiveFilters = uiState.hasActiveFilters,
+                                searchQuery = err.message ?: uiState.searchQuery,
+                                onRefresh = { pagingItems.retry() },
+                                onResetFilters = onResetFilters,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 64.dp, horizontal = 24.dp),
+                            )
+                        }
+                    }
+
+                    pagingItems.itemCount == 0 -> {
                         item(span = StaggeredGridItemSpan.FullLine, key = "empty-state") {
                             EmptyAlbumState(
                                 hasCachedTotal = uiState.totalCount > 0,
                                 hasActiveFilters = uiState.hasActiveFilters,
                                 searchQuery = uiState.searchQuery,
-                                onRefresh = onRefresh,
+                                onRefresh = { pagingItems.refresh() },
                                 onResetFilters = onResetFilters,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -251,9 +306,15 @@ fun HomeScreen(
 
                     else -> {
                         items(
-                            items = uiState.wallpapers,
-                            key = { it.id },
-                        ) { wallpaper ->
+                            count = pagingItems.itemCount,
+                            key = { index -> pagingItems.peek(index)?.id ?: "item-$index" },
+                        ) { index ->
+                            val raw = pagingItems[index] ?: return@items
+                            val wallpaper = if (raw.id in uiState.favoriteIds) {
+                                raw.copy(isFavorite = true)
+                            } else {
+                                raw.copy(isFavorite = false)
+                            }
                             WallpaperCard(
                                 wallpaper = wallpaper,
                                 imageLoader = thumbnailImageLoader,
@@ -265,6 +326,23 @@ fun HomeScreen(
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = animatedVisibilityScope,
                             )
+                        }
+
+                        if (pagingItems.loadState.append is LoadState.Loading) {
+                            item(span = StaggeredGridItemSpan.FullLine, key = "append-loader") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 20.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(28.dp),
+                                        strokeWidth = 2.5.dp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -289,6 +367,53 @@ fun HomeScreen(
             onExpiredLink = onExpiredLink,
             onDismiss = onToggleSearchExpanded,
         )
+    }
+}
+
+@Composable
+private fun SourceWarningBanner(
+    message: String,
+    onRetry: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(
+                onClick = onRetry,
+                modifier = Modifier.size(28.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = "Retry failed sources",
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
     }
 }
 
@@ -367,8 +492,8 @@ private fun EmptyAlbumState(
         Surface(
             modifier = Modifier.size(72.dp),
             shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
@@ -384,7 +509,7 @@ private fun EmptyAlbumState(
             text = if (hasCachedTotal || hasActiveFilters) {
                 "No matching wallpapers"
             } else {
-                "Ready to sync your albums"
+                "Ready to explore"
             },
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onBackground,
@@ -394,11 +519,11 @@ private fun EmptyAlbumState(
         Text(
             text = when {
                 searchQuery.isNotBlank() ->
-                    "No wallpapers matched \"$searchQuery\". Try keywords like AMOLED, 4K, QHD, portrait, or an album name."
+                    "No wallpapers matched \"$searchQuery\". Try switching sources or clearing filters."
                 hasActiveFilters ->
                     "Try switching sources or resolution chips to view more wallpapers."
                 else ->
-                    "Pull down or tap refresh to sync your shared Google Photos albums."
+                    "Pull down or tap refresh to fetch wallpapers from your enabled sources."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -437,7 +562,7 @@ private fun EmptyAlbumState(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.size(8.dp))
-                Text(text = "Refresh All Albums")
+                Text(text = "Refresh Feed")
             }
         }
     }

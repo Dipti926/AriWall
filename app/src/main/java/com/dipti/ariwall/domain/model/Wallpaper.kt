@@ -17,7 +17,16 @@ data class Wallpaper(
     val resolutionLabel: String = "",
     val categoryTags: String = "",
     val darknessScore: Float = -1f,
+    val source: WallpaperSource = WallpaperSource.GOOGLE_PHOTOS,
+    val authorName: String? = null,
+    val authorUrl: String? = null,
+    val downloadTriggerUrl: String? = null,
+    val dominantColorHex: String? = null,
+    val folderCategory: String? = null,
 ) {
+    val fullImageUrl: String
+        get() = originalUrl
+
     val isPortrait: Boolean
         get() = height > width
 
@@ -47,7 +56,7 @@ data class Wallpaper(
                 decoded
             } else {
                 WallpaperCategorizer.classify(
-                    title = title,
+                    title = listOfNotNull(title.ifBlank { null }, folderCategory).joinToString(" "),
                     albumName = albumName,
                     width = width,
                     height = height,
@@ -57,3 +66,5 @@ data class Wallpaper(
             }
         }
 }
+
+typealias WallpaperItem = Wallpaper

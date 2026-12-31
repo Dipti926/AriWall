@@ -20,13 +20,13 @@ class GetWallpapersUseCase(
     private val repository: WallpaperRepository,
 ) {
     operator fun invoke(query: WallpaperQuery): Flow<List<Wallpaper>> {
-        return repository.observeEnabledWallpapers().map { wallpapers ->
+        return repository.observeWallpapers().map { wallpapers ->
             filterAndSearch(wallpapers, query)
         }
     }
 
     operator fun invoke(filter: WallpaperFilter): Flow<List<Wallpaper>> {
-        return repository.observeEnabledWallpapers().map { wallpapers ->
+        return repository.observeWallpapers().map { wallpapers ->
             applyFilter(wallpapers, filter)
         }
     }
@@ -87,8 +87,12 @@ class GetWallpapersUseCase(
 
         private fun buildSearchHaystack(wallpaper: Wallpaper): String {
             val parts = mutableListOf<String>()
+            parts.add(wallpaper.source.shortLabel.lowercase())
+            parts.add(wallpaper.source.displayName.lowercase())
             if (wallpaper.albumName.isNotBlank()) parts.add(wallpaper.albumName.lowercase())
             if (wallpaper.title.isNotBlank()) parts.add(wallpaper.title.lowercase())
+            if (!wallpaper.folderCategory.isNullOrBlank()) parts.add(wallpaper.folderCategory.lowercase())
+            if (!wallpaper.authorName.isNullOrBlank()) parts.add(wallpaper.authorName.lowercase())
 
             wallpaper.categories.forEach { category ->
                 parts.add(category.title.lowercase())

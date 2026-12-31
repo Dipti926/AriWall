@@ -31,6 +31,9 @@ interface WallpaperDao {
     )
     fun observeEnabled(): Flow<List<WallpaperEntity>>
 
+    @Query("SELECT * FROM wallpapers WHERE source = :sourceId ORDER BY sort_order ASC")
+    fun observeBySource(sourceId: String): Flow<List<WallpaperEntity>>
+
     @Query("SELECT * FROM wallpapers WHERE is_favorite = 1 ORDER BY sort_order ASC")
     fun observeFavorites(): Flow<List<WallpaperEntity>>
 
@@ -49,7 +52,7 @@ interface WallpaperDao {
     @Query("SELECT base_url, darkness_score FROM wallpapers WHERE darkness_score >= 0")
     suspend fun getAnalyzedDarknessScores(): List<CachedDarknessScore>
 
-    @Query("SELECT base_url FROM wallpapers WHERE album_id != :albumId")
+    @Query("SELECT base_url FROM wallpapers WHERE source = 'google_photos' AND album_id != :albumId")
     suspend fun getBaseUrlsExcludingAlbum(albumId: String): List<String>
 
     @Query("UPDATE wallpapers SET is_favorite = :isFavorite WHERE id = :id")
@@ -92,14 +95,26 @@ interface WallpaperDao {
         categoryTags: String,
     )
 
-    @Query("DELETE FROM wallpapers WHERE album_id = :albumId")
+    @Query("DELETE FROM wallpapers WHERE source = 'google_photos' AND album_id = :albumId")
     suspend fun deleteByAlbumId(albumId: String)
 
-    @Query("DELETE FROM wallpapers")
+    @Query("DELETE FROM wallpapers WHERE source = 'google_photos'")
     suspend fun clearAll()
 
     @Upsert
     suspend fun upsertAll(items: List<WallpaperEntity>)
+
+    @Transaction
+    suspend fun upsertRemotePreservingFavorites(items: List<WallpaperEntity>) {
+        if (items.isEmpty()) return
+        val favoriteIds = getFavoriteIds().toSet()
+        val favoriteBaseUrls = getFavoriteBaseUrls().toSet()
+        val merged = items.map { item ->
+            val wasFavorite = item.id in favoriteIds || item.baseUrl in favoriteBaseUrls
+            if (wasFavorite) item.copy(isFavorite = true) else item
+        }
+        upsertAll(merged)
+    }
 
     @Transaction
     suspend fun replaceAlbumPreservingFavorites(freshItems: List<WallpaperEntity>) {

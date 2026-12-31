@@ -9,13 +9,14 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.dipti.ariwall.domain.model.WallpaperAlbum
 
 @Database(
-    entities = [WallpaperEntity::class, WallpaperAlbumEntity::class],
-    version = 3,
+    entities = [WallpaperEntity::class, WallpaperAlbumEntity::class, GitHubTreeCacheEntity::class],
+    version = 4,
     exportSchema = false,
 )
 abstract class AriWallDatabase : RoomDatabase() {
     abstract fun wallpaperDao(): WallpaperDao
     abstract fun wallpaperAlbumDao(): WallpaperAlbumDao
+    abstract fun gitHubTreeCacheDao(): GitHubTreeCacheDao
 
     companion object {
         private const val DB_NAME = "ariwall.db"
@@ -119,13 +120,48 @@ abstract class AriWallDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `wallpapers` ADD COLUMN `source` TEXT NOT NULL DEFAULT 'google_photos'"
+                )
+                db.execSQL(
+                    "ALTER TABLE `wallpapers` ADD COLUMN `author_name` TEXT"
+                )
+                db.execSQL(
+                    "ALTER TABLE `wallpapers` ADD COLUMN `author_url` TEXT"
+                )
+                db.execSQL(
+                    "ALTER TABLE `wallpapers` ADD COLUMN `download_trigger_url` TEXT"
+                )
+                db.execSQL(
+                    "ALTER TABLE `wallpapers` ADD COLUMN `dominant_color_hex` TEXT"
+                )
+                db.execSQL(
+                    "ALTER TABLE `wallpapers` ADD COLUMN `folder_category` TEXT"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `github_repo_tree_cache` (
+                        `repo_id` TEXT NOT NULL,
+                        `default_branch` TEXT NOT NULL,
+                        `entries_json` TEXT NOT NULL,
+                        `fetched_at_ms` INTEGER NOT NULL,
+                        `item_count` INTEGER NOT NULL,
+                        PRIMARY KEY(`repo_id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun create(context: Context): AriWallDatabase {
             return Room.databaseBuilder(
                 context.applicationContext,
                 AriWallDatabase::class.java,
                 DB_NAME,
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
         }

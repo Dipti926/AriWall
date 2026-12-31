@@ -100,6 +100,7 @@ fun AriWallNavHost(
                     val vm: HomeViewModel = viewModel(
                         factory = HomeViewModel.Factory(
                             wallpaperRepository = container.wallpaperRepository,
+                            unifiedWallpaperRepository = container.unifiedWallpaperRepository,
                             preferencesRepository = container.userPreferencesRepository,
                             foregroundAutoSyncController = container.foregroundAutoSyncController,
                             getWallpapersUseCase = container.getWallpapersUseCase,
@@ -111,8 +112,12 @@ fun AriWallNavHost(
 
                     HomeScreen(
                         uiState = uiState,
+                        pagedWallpapersFlow = vm.pagedWallpapers,
                         autoSyncEvents = container.foregroundAutoSyncController.events,
                         thumbnailImageLoader = container.imageLoaderFactory.thumbnailImageLoader,
+                        onSelectSource = vm::selectSource,
+                        onToggleFourK = vm::toggleFourKOnly,
+                        onSelectOrientation = vm::selectOrientationMode,
                         onSearchQueryChange = vm::onSearchQueryChange,
                         onToggleSearchExpanded = vm::toggleSearchExpanded,
                         onClearSearch = vm::clearSearch,
@@ -261,6 +266,8 @@ fun AriWallNavHost(
                         onToggleDynamicColor = vm::toggleDynamicColor,
                         onToggleTrueOledDark = vm::toggleTrueOledDark,
                         onToggleDoh = vm::toggleDoh,
+                        onToggleSourceEnabled = vm::toggleSourceEnabled,
+                        onSaveApiKeys = vm::saveApiKeys,
                         onToggleAutoRotate = vm::toggleAutoRotate,
                         onAutoRotateIntervalChange = vm::setAutoRotateIntervalHours,
                         onAutoRotateTargetChange = vm::setAutoRotateTarget,
@@ -294,6 +301,7 @@ fun AriWallNavHost(
                         factory = PreviewViewModel.Factory(
                             wallpaperId = wallpaperId,
                             wallpaperRepository = container.wallpaperRepository,
+                            unifiedWallpaperRepository = container.unifiedWallpaperRepository,
                             originalImageCache = container.originalImageCache,
                             toggleFavoriteUseCase = container.toggleFavoriteUseCase,
                             applyWallpaperUseCase = container.applyWallpaperUseCase,

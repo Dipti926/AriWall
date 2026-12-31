@@ -428,6 +428,40 @@ fun PreviewScreen(
             }
         }
 
+        // Author Attribution Pill (Unsplash / Pexels)
+        AnimatedVisibility(
+            visible = chromeVisible && !wallpaper?.authorName.isNullOrBlank(),
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 92.dp, start = 20.dp, end = 20.dp),
+        ) {
+            val author = wallpaper?.authorName.orEmpty()
+            val sourceLabel = wallpaper?.source?.shortLabel.orEmpty()
+            val targetUrl = wallpaper?.authorUrl
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = Color.Black.copy(alpha = 0.64f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                onClick = {
+                    if (!targetUrl.isNullOrBlank()) {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                        }
+                    }
+                },
+            ) {
+                Text(
+                    text = "Photo by $author on $sourceLabel",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.94f),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                )
+            }
+        }
+
         // Bottom floating Expressive Action Bar
         AnimatedVisibility(
             visible = chromeVisible && wallpaper != null,
