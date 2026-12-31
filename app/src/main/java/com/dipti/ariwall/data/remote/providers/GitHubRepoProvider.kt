@@ -132,7 +132,7 @@ class GitHubRepoProvider(
         val now = clockMs()
         val isFresh = cached != null && (now - cached.fetchedAtMs) < CACHE_TTL_MS && cached.itemCount > 0
 
-        if (!forceRefresh && isFresh && cached != null) {
+        if (!forceRefresh && isFresh) {
             return@withLock decodeEntriesJson(cached.entriesJson)
         }
 

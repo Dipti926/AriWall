@@ -326,6 +326,9 @@ class AlbumScraperRepositoryTest {
                 list.filter { it.albumId in enabledIds }
             }
 
+        override fun observeBySource(sourceId: String): Flow<List<WallpaperEntity>> =
+            items.map { list -> list.filter { it.source == sourceId } }
+
         override fun observeFavorites(): Flow<List<WallpaperEntity>> =
             items.map { list -> list.filter { it.isFavorite } }
 
