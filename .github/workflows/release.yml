@@ -1,4 +1,4 @@
-name: Release APKs
+name: Release Universal APK
 
 on:
   release:
@@ -48,42 +48,40 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEYSTORE_PATH"
           echo "ARIWALL_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
 
-      - name: Run unit tests and build signed APKs
+      - name: Run unit tests and build universal signed APK
         env:
           ARIWALL_KEYSTORE_PASSWORD: ${{ secrets.ARIWALL_KEYSTORE_PASSWORD }}
           ARIWALL_KEY_ALIAS: ${{ secrets.ARIWALL_KEY_ALIAS }}
           ARIWALL_KEY_PASSWORD: ${{ secrets.ARIWALL_KEY_PASSWORD }}
           ARIWALL_REQUIRE_RELEASE_SIGNING: "true"
-        run: ./gradlew testDebugUnitTest assembleRelease assembleDebug
+        run: ./gradlew testDebugUnitTest assembleRelease
 
-      - name: Rename APKs with release tag
+      - name: Package universal APK with release tag
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/AriWall-${TAG}-release.apk"
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/AriWall-${TAG}-debug.apk"
+          cp app/build/outputs/apk/release/app-release.apk "dist/AriWall-${TAG}.apk"
           sha256sum dist/*.apk
 
-      - name: Verify release APK signing certificate
+      - name: Verify universal APK signing certificate
         run: |
           APKSIGNER="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1)"
           if [ -z "$APKSIGNER" ]; then
             echo "ERROR: apksigner not found in Android SDK build-tools."
             exit 1
           fi
-          CERT_OUT="$("$APKSIGNER" verify --print-certs "dist/AriWall-${TAG}-release.apk")"
+          CERT_OUT="$("$APKSIGNER" verify --print-certs "dist/AriWall-${TAG}.apk")"
           echo "$CERT_OUT"
           if ! echo "$CERT_OUT" | grep -q "CN=AriWall"; then
-            echo "ERROR: Release APK was not signed with the common AriWall release keystore!"
+            echo "ERROR: Universal APK was not signed with the common AriWall release keystore!"
             exit 1
           fi
 
-      - name: Upload APKs to GitHub Release
+      - name: Upload universal APK to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release upload "$TAG" \
-            "dist/AriWall-${TAG}-release.apk" \
-            "dist/AriWall-${TAG}-debug.apk" \
+            "dist/AriWall-${TAG}.apk" \
             --clobber
 
       - name: Clean up decoded keystore

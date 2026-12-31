@@ -5,6 +5,14 @@ All notable changes to **AriWall** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] - 2026-12-31
+
+### Changed
+- **Single Universal Signed Release APK (No Debug Builds)**
+  - Updated the GitHub Actions release workflow (`.github/workflows/release.yml`) to build, verify, and attach **only one universal signed release APK** (`AriWall-<tag>.apk`) per release, removing separate debug APK builds and uploads.
+  - Kept ABI-universal packaging (no architecture splits), `applicationId = com.dipti.ariwall`, and the permanent common release keystore (`CN=AriWall`), so every release installs directly over previous versions (`v1.3.0+` / `v2.0.0`) preserving all Favorites, albums, and settings.
+  - Unit tests (`testDebugUnitTest`) continue to run in CI before packaging and uploading the signed APK.
+
 ## [2.0.0] - 2026-12-29
 
 ### Added
