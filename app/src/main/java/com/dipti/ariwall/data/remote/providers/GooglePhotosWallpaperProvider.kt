@@ -1,17 +1,46 @@
 package com.dipti.ariwall.data.remote.providers
 
 import com.dipti.ariwall.domain.model.OrientationMode
+import com.dipti.ariwall.domain.model.PhoneFit
 import com.dipti.ariwall.domain.model.SourceQueryFilter
 import com.dipti.ariwall.domain.model.Wallpaper
 import com.dipti.ariwall.domain.model.WallpaperSource
 import com.dipti.ariwall.domain.repository.WallpaperRepository
+import com.dipti.ariwall.domain.usecase.GetWallpapersUseCase
+import com.dipti.ariwall.domain.usecase.WallpaperQuery
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
+/**
+ * Serves the synced albums as a paged, portrait-first feed.
+ *
+ * Pages are cut from an ordering fixed when page 1 is requested, because darkness scores and
+ * album syncs keep changing the stored rows while the user scrolls. Photos that arrive later are
+ * merged only into the part that has not been handed out yet.
+ */
 class GooglePhotosWallpaperProvider(
     private val wallpaperRepository: WallpaperRepository,
+    private val syncScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : WallpaperProvider {
 
     override val source: WallpaperSource = WallpaperSource.GOOGLE_PHOTOS
+
+    private class Snapshot(
+        val filter: SourceQueryFilter,
+        val ordered: List<Wallpaper>,
+        val sourceCount: Int,
+    )
+
+    private val snapshotMutex = Mutex()
+    private var snapshot: Snapshot? = null
 
     override fun isReady(config: ProviderConfig): Boolean = config.isSourceEnabled(source)
 
@@ -21,32 +50,43 @@ class GooglePhotosWallpaperProvider(
         filter: SourceQueryFilter,
         config: ProviderConfig,
     ): Result<List<Wallpaper>> = runCatching {
-        if (page == 1 && filter.forceRefresh) {
-            wallpaperRepository.syncAllEnabledAlbums()
+        if (page == 1 && loadAlbumPhotos().isEmpty()) {
+            awaitFirstPhotos()
         }
+        val fromIndex = ((page - 1) * pageSize).coerceAtLeast(0)
+        val ordered = snapshotMutex.withLock { resolveOrder(page, fromIndex, filter.copy(forceRefresh = false)) }
+        ordered.drop(fromIndex).take(pageSize)
+    }
 
-        val existing = wallpaperRepository.observeEnabledWallpapers().first()
-            .filter { it.source == WallpaperSource.GOOGLE_PHOTOS }
-            .distinctBy { it.baseUrl }
-
-        val items = if (page == 1 && existing.isEmpty()) {
-            wallpaperRepository.ensureDefaultAlbumsSeeded()
-            wallpaperRepository.syncAllEnabledAlbums()
-            wallpaperRepository.observeEnabledWallpapers().first()
-                .filter { it.source == WallpaperSource.GOOGLE_PHOTOS }
-                .distinctBy { it.baseUrl }
-        } else {
-            existing
-        }
-
-        val filtered = items.filter { wall ->
-            val matchesSearch = filter.searchQuery.isBlank() || run {
-                val q = filter.searchQuery.trim().lowercase()
-                wall.title.lowercase().contains(q) ||
-                    wall.albumName.lowercase().contains(q) ||
-                    wall.categoryTags.lowercase().contains(q) ||
-                    wall.effectiveResolutionLabel.lowercase().contains(q)
+    private suspend fun resolveOrder(page: Int, servedCount: Int, filter: SourceQueryFilter): List<Wallpaper> {
+        val count = wallpaperRepository.observeEnabledCount().first()
+        val current = snapshot
+        val next = when {
+            page == 1 || current == null || current.filter != filter ->
+                Snapshot(filter, orderedFor(filter), count)
+            current.sourceCount != count -> {
+                val served = current.ordered.take(servedCount)
+                val servedIds = served.mapTo(HashSet()) { it.id }
+                val servedUrls = served.mapTo(HashSet()) { it.baseUrl }
+                val rest = orderedFor(filter).filter { it.id !in servedIds && it.baseUrl !in servedUrls }
+                Snapshot(filter, served + rest, count)
             }
+            else -> current
+        }
+        snapshot = next
+        return next.ordered
+    }
+
+    private suspend fun orderedFor(filter: SourceQueryFilter): List<Wallpaper> {
+        val searched = GetWallpapersUseCase.filterAndSearch(
+            wallpapers = loadAlbumPhotos(),
+            query = WallpaperQuery(
+                searchQuery = filter.searchQuery,
+                albumId = filter.albumId,
+                sortRecentFirst = filter.sortRecentFirst,
+            ),
+        )
+        val filtered = searched.filter { wall ->
             val matches4k = !filter.fourKOnly || wall.effectiveResolutionLabel == "4K"
             val matchesOrientation = when (filter.orientation) {
                 OrientationMode.ALL -> true
@@ -59,12 +99,36 @@ class GooglePhotosWallpaperProvider(
                     wall.title.lowercase().contains(tag) ||
                     wall.albumName.lowercase().contains(tag)
             }
-            matchesSearch && matches4k && matchesOrientation && matchesCategory
+            matches4k && matchesOrientation && matchesCategory
         }
+        return if (filter.sortRecentFirst) {
+            PhoneFit.rank(filtered, liftDark = false)
+        } else {
+            PhoneFit.rank(PhoneFit.interleaveAlbums(filtered))
+        }
+    }
 
-        val fromIndex = ((page - 1) * pageSize).coerceAtLeast(0)
-        if (fromIndex >= filtered.size) return@runCatching emptyList()
-        val toIndex = (fromIndex + pageSize).coerceAtMost(filtered.size)
-        filtered.subList(fromIndex, toIndex)
+    private suspend fun loadAlbumPhotos(): List<Wallpaper> =
+        wallpaperRepository.observeEnabledWallpapers().first()
+            .filter { it.source == WallpaperSource.GOOGLE_PHOTOS }
+
+    /**
+     * First launch: starts the full album sync but only waits for its first photos, so the feed
+     * appears while the remaining pages keep loading in the background.
+     */
+    private suspend fun awaitFirstPhotos() {
+        val sync = syncScope.launch {
+            runCatching { wallpaperRepository.syncIfDue(WallpaperRepository.DEFAULT_STALE_INTERVAL_MS) }
+        }
+        coroutineScope {
+            val firstPhotos = async {
+                wallpaperRepository.observeEnabledWallpapers().first { it.isNotEmpty() }
+            }
+            select {
+                firstPhotos.onAwait { }
+                sync.onJoin { }
+            }
+            firstPhotos.cancel()
+        }
     }
 }

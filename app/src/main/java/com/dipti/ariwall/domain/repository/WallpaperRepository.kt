@@ -3,9 +3,11 @@ package com.dipti.ariwall.domain.repository
 import com.dipti.ariwall.domain.model.AlbumSyncResult
 import com.dipti.ariwall.domain.model.AutoSyncOutcome
 import com.dipti.ariwall.domain.model.MultiAlbumSyncResult
+import com.dipti.ariwall.domain.model.VisualAnalysis
 import com.dipti.ariwall.domain.model.Wallpaper
 import com.dipti.ariwall.domain.model.WallpaperAlbum
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 interface WallpaperRepository {
     fun observeWallpapers(): Flow<List<Wallpaper>>
@@ -13,6 +15,13 @@ interface WallpaperRepository {
     fun observeAlbums(): Flow<List<WallpaperAlbum>>
     fun observeFavorites(): Flow<List<Wallpaper>>
     fun observeWallpaper(id: String): Flow<Wallpaper?>
+
+    fun observeTotalCount(): Flow<Int> =
+        observeWallpapers().map { list -> list.distinctBy { it.baseUrl }.size }
+
+    fun observeEnabledCount(): Flow<Int> =
+        observeEnabledWallpapers().map { list -> list.distinctBy { it.baseUrl }.size }
+
     suspend fun getWallpaperById(id: String): Wallpaper?
 
     suspend fun ensureDefaultAlbumsSeeded()
@@ -37,6 +46,10 @@ interface WallpaperRepository {
     )
 
     suspend fun updateDarknessScore(wallpaperId: String, darknessScore: Float)
+
+    suspend fun updateVisualAnalyses(analyses: List<VisualAnalysis>) {
+        analyses.forEach { updateDarknessScore(it.wallpaperId, it.darknessScore) }
+    }
 
     suspend fun refreshIfLinkExpired(httpCode: Int): Boolean
     suspend fun toggleFavorite(id: String)

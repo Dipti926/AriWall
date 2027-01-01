@@ -5,12 +5,16 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.dipti.ariwall.data.local.UserPreferencesRepository
 import com.dipti.ariwall.domain.model.CategorySummary
+import com.dipti.ariwall.domain.model.PhoneFit
+import com.dipti.ariwall.domain.model.Wallpaper
 import com.dipti.ariwall.domain.model.WallpaperAlbum
 import com.dipti.ariwall.domain.model.WallpaperCategory
 import com.dipti.ariwall.domain.repository.WallpaperRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -46,9 +50,14 @@ class CategoriesViewModel(
             deduplicated
         }
 
+        val byCategory = HashMap<WallpaperCategory, MutableList<Wallpaper>>()
+        PhoneFit.rank(scoped).forEach { wallpaper ->
+            wallpaper.categories.forEach { byCategory.getOrPut(it) { mutableListOf() }.add(wallpaper) }
+        }
+
         val usedPreviewIds = mutableSetOf<String>()
         val summaries = WallpaperCategory.entries.mapNotNull { category ->
-            val matching = scoped.filter { category in it.categories }
+            val matching = byCategory[category].orEmpty()
             if (matching.isEmpty()) {
                 null
             } else {
@@ -68,7 +77,7 @@ class CategoriesViewModel(
             selectedAlbumId = validAlbumId,
             totalWallpapers = scoped.size,
         )
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = CategoriesUiState(),

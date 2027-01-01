@@ -96,6 +96,16 @@ class OriginalImageCache(
         }
     }
 
+    /** Originals already on disk, keyed by wallpaper id. */
+    suspend fun cachedFiles(wallpapers: List<Wallpaper>): Map<String, File> = withContext(Dispatchers.IO) {
+        val filesByName = cacheDir.listFiles()
+            ?.filter { it.isFile && !it.name.endsWith(".tmp") && it.length() > 0L }
+            ?.associateBy { it.name.substringBefore('.') }
+            .orEmpty()
+        if (filesByName.isEmpty()) return@withContext emptyMap()
+        wallpapers.mapNotNull { wall -> filesByName[sanitizeId(wall.id)]?.let { wall.id to it } }.toMap()
+    }
+
     private fun findCachedFile(wallpaperId: String): File? {
         val prefix = "${sanitizeId(wallpaperId)}."
         return cacheDir.listFiles()

@@ -71,6 +71,7 @@ class CategoryDetailViewModel(
             category = category,
             resolutionFilter = resolution,
             sortRecentFirst = recentFirst,
+            portraitFirst = category != WallpaperCategory.WIDESCREEN,
         )
     }
 

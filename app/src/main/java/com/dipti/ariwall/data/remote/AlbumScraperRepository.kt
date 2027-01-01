@@ -10,6 +10,7 @@ import com.dipti.ariwall.data.local.toEntity
 import com.dipti.ariwall.domain.model.AlbumSyncResult
 import com.dipti.ariwall.domain.model.AutoSyncOutcome
 import com.dipti.ariwall.domain.model.MultiAlbumSyncResult
+import com.dipti.ariwall.domain.model.VisualAnalysis
 import com.dipti.ariwall.domain.model.Wallpaper
 import com.dipti.ariwall.domain.model.WallpaperAlbum
 import com.dipti.ariwall.domain.model.WallpaperCategorizer
@@ -19,13 +20,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.FormBody
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -41,21 +49,25 @@ class AlbumScraperRepository(
 
     private val seedMutex = Mutex()
     private val syncMutex = Mutex()
+    private val dueCheckMutex = Mutex()
     private val expiredRefreshMutex = Mutex()
 
     @Volatile
     private var lastExpiredRefreshAttemptMs: Long = 0L
 
+    @Volatile
+    private var lastExpiredRefreshSucceeded: Boolean = false
+
     override fun observeWallpapers(): Flow<List<Wallpaper>> {
         return wallpaperDao.observeAll().map { entities ->
             entities.map { it.toDomain() }
-        }
+        }.flowOn(Dispatchers.Default)
     }
 
     override fun observeEnabledWallpapers(): Flow<List<Wallpaper>> {
         return wallpaperDao.observeEnabled().map { entities ->
             entities.map { it.toDomain() }
-        }
+        }.flowOn(Dispatchers.Default)
     }
 
     override fun observeAlbums(): Flow<List<WallpaperAlbum>> {
@@ -67,12 +79,18 @@ class AlbumScraperRepository(
     override fun observeFavorites(): Flow<List<Wallpaper>> {
         return wallpaperDao.observeFavorites().map { entities ->
             entities.map { it.toDomain() }
-        }
+        }.flowOn(Dispatchers.Default)
     }
 
     override fun observeWallpaper(id: String): Flow<Wallpaper?> {
         return wallpaperDao.observeById(id).map { it?.toDomain() }
     }
+
+    override fun observeTotalCount(): Flow<Int> =
+        wallpaperDao.observeTotalCount().distinctUntilChanged()
+
+    override fun observeEnabledCount(): Flow<Int> =
+        wallpaperDao.observeEnabledCount().distinctUntilChanged()
 
     override suspend fun getWallpaperById(id: String): Wallpaper? {
         return wallpaperDao.getById(id)?.toDomain()
@@ -102,6 +120,12 @@ class AlbumScraperRepository(
     }
 
     override suspend fun syncIfDue(maxAgeMs: Long): AutoSyncOutcome {
+        // Serialised so that a second caller waits, then sees the albums are fresh, instead of
+        // downloading every page again.
+        return dueCheckMutex.withLock { syncIfDueLocked(maxAgeMs) }
+    }
+
+    private suspend fun syncIfDueLocked(maxAgeMs: Long): AutoSyncOutcome {
         return withContext(Dispatchers.IO) {
             ensureDefaultAlbumsSeeded()
             val enabledAlbums = wallpaperAlbumDao.getEnabled()
@@ -131,7 +155,7 @@ class AlbumScraperRepository(
             }
 
             val beforeBaseUrls = wallpaperDao.observeEnabled().first().map { it.baseUrl }.toSet()
-            val result = syncAllEnabledAlbums()
+            val result = syncEnabledAlbums(forceFull = false)
             val afterBaseUrls = wallpaperDao.observeEnabled().first().map { it.baseUrl }.toSet()
             val addedCount = (afterBaseUrls - beforeBaseUrls).size
 
@@ -192,7 +216,9 @@ class AlbumScraperRepository(
         }
     }
 
-    override suspend fun syncAllEnabledAlbums(): MultiAlbumSyncResult {
+    override suspend fun syncAllEnabledAlbums(): MultiAlbumSyncResult = syncEnabledAlbums(forceFull = true)
+
+    private suspend fun syncEnabledAlbums(forceFull: Boolean): MultiAlbumSyncResult {
         return withContext(Dispatchers.IO) {
             ensureDefaultAlbumsSeeded()
             syncMutex.withLock {
@@ -211,7 +237,7 @@ class AlbumScraperRepository(
                 val fetchResults = coroutineScope {
                     enabledAlbums.map { album ->
                         async {
-                            album to runCatching { fetchAndParse(album.url) }
+                            album to runCatching { fetchAlbum(album, forceFull) }
                         }
                     }.awaitAll()
                 }
@@ -223,19 +249,8 @@ class AlbumScraperRepository(
 
                 for ((album, result) in fetchResults) {
                     result
-                        .onSuccess { (_, parsedAlbum) ->
-                            val entities = parsedAlbum.items.map { item ->
-                                item.toEntity(album.id, album.name)
-                            }
-                            val storedCount = wallpaperDao.replaceAlbumItemsPreservingFavorites(
-                                albumId = album.id,
-                                freshItems = entities,
-                            )
-                            wallpaperAlbumDao.updateSyncSuccess(
-                                id = album.id,
-                                syncedAtMs = syncedAtMs,
-                                itemCount = storedCount,
-                            )
+                        .onSuccess { fetched ->
+                            val storedCount = persistFetchedAlbum(album, fetched, syncedAtMs)
                             succeeded++
                             totalStored += storedCount
                         }
@@ -281,7 +296,8 @@ class AlbumScraperRepository(
                     throw IllegalArgumentException("This album URL has already been added.")
                 }
 
-                val (_, parsedAlbum) = fetchAndParse(trimmedUrl)
+                val firstPage = fetchFirstPage(trimmedUrl)
+                val parsedAlbum = firstPage.album
                 val resolvedName = name.trim()
                     .ifBlank { parsedAlbum.title?.trim().orEmpty() }
                     .ifBlank { "Album ${existingAlbums.size + 1}" }
@@ -302,15 +318,8 @@ class AlbumScraperRepository(
                 val syncedAtMs = clockMs()
                 wallpaperAlbumDao.upsert(newEntity)
 
-                val entities = parsedAlbum.items.map { item ->
-                    item.toEntity(newEntity.id, newEntity.name)
-                }
-
-                val storedCount = wallpaperDao.replaceAlbumItemsPreservingFavorites(
-                    albumId = newEntity.id,
-                    freshItems = entities,
-                )
-                wallpaperAlbumDao.updateSyncSuccess(newEntity.id, syncedAtMs, storedCount)
+                val fetched = fetchRemainingPages(newEntity, firstPage)
+                val storedCount = persistFetchedAlbum(newEntity, fetched, syncedAtMs)
 
                 newEntity.copy(
                     lastSyncedAtMs = syncedAtMs,
@@ -418,21 +427,26 @@ class AlbumScraperRepository(
         }
     }
 
+    override suspend fun updateVisualAnalyses(analyses: List<VisualAnalysis>) {
+        if (analyses.isEmpty()) return
+        withContext(Dispatchers.IO) { wallpaperDao.applyVisualAnalyses(analyses) }
+    }
+
     override suspend fun refreshIfLinkExpired(httpCode: Int): Boolean {
         if (httpCode != 403 && httpCode != 404) return false
 
         val shouldRefresh = expiredRefreshMutex.withLock {
             val now = clockMs()
-            if (now - lastExpiredRefreshAttemptMs < EXPIRED_REFRESH_COOLDOWN_MS) {
+            if (lastExpiredRefreshAttemptMs != 0L && now - lastExpiredRefreshAttemptMs < EXPIRED_REFRESH_COOLDOWN_MS) {
                 false
             } else {
                 lastExpiredRefreshAttemptMs = now
                 true
             }
         }
-        if (!shouldRefresh) return false
+        if (!shouldRefresh) return lastExpiredRefreshSucceeded
 
-        return syncAllEnabledAlbums().succeededAlbums > 0
+        return (syncAllEnabledAlbums().succeededAlbums > 0).also { lastExpiredRefreshSucceeded = it }
     }
 
     override suspend fun toggleFavorite(id: String) {
@@ -447,19 +461,10 @@ class AlbumScraperRepository(
         updateAlbumTable: Boolean,
     ): Result<AlbumSyncResult> {
         return runCatching {
-            val (resolvedUrl, parsedAlbum) = fetchAndParse(album.url)
-            val entities = parsedAlbum.items.map { item ->
-                item.toEntity(album.id, album.name)
-            }
-
-            val storedCount = wallpaperDao.replaceAlbumItemsPreservingFavorites(
-                albumId = album.id,
-                freshItems = entities,
-            )
+            val fetched = fetchAlbum(album, forceFull = true)
+            val parsedAlbum = fetched.album
             val syncedAtMs = clockMs()
-            if (updateAlbumTable) {
-                wallpaperAlbumDao.updateSyncSuccess(album.id, syncedAtMs, storedCount)
-            }
+            val storedCount = persistFetchedAlbum(album, fetched, syncedAtMs, updateAlbumTable)
             preferencesRepository.updateSyncMetadata(
                 syncedAtMs = syncedAtMs,
                 albumTitle = parsedAlbum.title ?: album.name,
@@ -470,7 +475,7 @@ class AlbumScraperRepository(
                 totalCount = storedCount,
                 albumTitle = parsedAlbum.title ?: album.name,
                 syncedAtMs = syncedAtMs,
-                resolvedUrl = resolvedUrl,
+                resolvedUrl = fetched.resolvedUrl,
             )
         }.onFailure { error ->
             if (updateAlbumTable) {
@@ -510,13 +515,151 @@ class AlbumScraperRepository(
         )
     }
 
-    private fun fetchAndParse(rawUrl: String): Pair<String, ParsedAlbum> {
+    private class FetchedAlbum(
+        val resolvedUrl: String,
+        val album: ParsedAlbum,
+        /** False when paging stopped early, so photos missing from [album] may still exist. */
+        val isComplete: Boolean,
+        /** True when a quick check found nothing new and the stored rows can stay as they are. */
+        val isUnchanged: Boolean = false,
+    )
+
+    private suspend fun persistFetchedAlbum(
+        album: WallpaperAlbumEntity,
+        fetched: FetchedAlbum,
+        syncedAtMs: Long,
+        updateAlbumTable: Boolean = true,
+    ): Int {
+        val storedCount = if (fetched.isUnchanged) {
+            album.itemCount
+        } else {
+            storeItems(album, fetched.album.items, keepMissing = !fetched.isComplete)
+        }
+        if (updateAlbumTable) {
+            wallpaperAlbumDao.updateSyncSuccess(album.id, syncedAtMs, storedCount)
+            if (fetched.isComplete && !fetched.isUnchanged) {
+                wallpaperAlbumDao.updateFullSync(album.id, syncedAtMs)
+            }
+        }
+        return storedCount
+    }
+
+    private suspend fun storeItems(
+        album: WallpaperAlbumEntity,
+        items: List<ParsedAlbumItem>,
+        keepMissing: Boolean,
+    ): Int = wallpaperDao.replaceAlbumItemsPreservingFavorites(
+        albumId = album.id,
+        freshItems = items.map { it.toEntity(album.id, album.name) },
+        keepMissing = keepMissing,
+    )
+
+    private suspend fun fetchAlbum(album: WallpaperAlbumEntity, forceFull: Boolean): FetchedAlbum {
+        val firstPage = fetchFirstPage(album.url)
+        if (!forceFull && canSkipRemainingPages(album, firstPage)) {
+            return FetchedAlbum(firstPage.resolvedUrl, firstPage.album, isComplete = true, isUnchanged = true)
+        }
+        return fetchRemainingPages(album, firstPage)
+    }
+
+    /**
+     * Albums list their newest photos first, so when the whole first page is already stored there
+     * is nothing new. Every page is still re-read once a day to pick up deletions and back-dated photos.
+     */
+    private suspend fun canSkipRemainingPages(album: WallpaperAlbumEntity, firstPage: FetchedAlbum): Boolean {
+        if (firstPage.isComplete || album.itemCount == 0) return false
+        val lastFull = album.lastFullSyncAtMs ?: return false
+        if (clockMs() - lastFull >= FULL_SYNC_INTERVAL_MS) return false
+        val stored = wallpaperDao.getByAlbumId(album.id).mapTo(HashSet()) { it.baseUrl }
+        stored.addAll(wallpaperDao.getBaseUrlsExcludingAlbum(album.id))
+        return firstPage.album.items.all { it.baseUrl in stored }
+    }
+
+    private fun fetchFirstPage(rawUrl: String): FetchedAlbum {
         val (resolvedUrl, html) = fetchAlbumHtmlFollowingAllRedirects(rawUrl)
         val parsedAlbum = GooglePhotosHtmlParser.parse(html)
         if (parsedAlbum.items.isEmpty()) {
             throw IOException("No wallpapers found at this link. Make sure it is a public shared Google Photos album.")
         }
-        return resolvedUrl to parsedAlbum
+        val isPageable = parsedAlbum.nextPageToken != null &&
+            parsedAlbum.mediaKey != null &&
+            resolvedUrl.toHttpUrlOrNull()?.queryParameter("key") != null
+        return FetchedAlbum(resolvedUrl, parsedAlbum, isComplete = !isPageable)
+    }
+
+    private suspend fun fetchRemainingPages(album: WallpaperAlbumEntity, firstPage: FetchedAlbum): FetchedAlbum {
+        if (firstPage.isComplete) return firstPage
+        val pageUrl = firstPage.resolvedUrl.toHttpUrlOrNull() ?: return firstPage
+        val mediaKey = firstPage.album.mediaKey ?: return firstPage
+        val authKey = pageUrl.queryParameter("key")
+
+        // Show the first photos right away when there is little or nothing on screen yet.
+        if (wallpaperDao.getByAlbumId(album.id).size < firstPage.album.items.size) {
+            storeItems(album, firstPage.album.items, keepMissing = true)
+        }
+
+        val items = firstPage.album.items.toMutableList()
+        val seenBaseUrls = items.mapTo(HashSet()) { it.baseUrl }
+        var token = firstPage.album.nextPageToken
+        var pagesRead = 0
+        while (token != null && pagesRead < MAX_EXTRA_PAGES) {
+            currentCoroutineContext().ensureActive()
+            val page = fetchPageWithRetry(pageUrl, mediaKey, token, authKey) ?: break
+            page.items.forEach { item ->
+                if (seenBaseUrls.add(item.baseUrl)) items.add(item.copy(sortOrder = items.size))
+            }
+            pagesRead++
+            token = page.nextPageToken?.takeIf { it != token }
+        }
+        return FetchedAlbum(
+            resolvedUrl = firstPage.resolvedUrl,
+            album = firstPage.album.copy(items = items, nextPageToken = token),
+            isComplete = token == null,
+        )
+    }
+
+    private suspend fun fetchPageWithRetry(
+        albumUrl: HttpUrl,
+        mediaKey: String,
+        pageToken: String,
+        authKey: String?,
+    ): ParsedAlbum? {
+        repeat(PAGE_ATTEMPTS) { attempt ->
+            if (attempt > 0) delay(PAGE_RETRY_DELAY_MS * attempt)
+            try {
+                fetchPage(albumUrl, mediaKey, pageToken, authKey)?.let { return it }
+            } catch (_: IOException) {
+                // Retried below; if it keeps failing the pages read so far are still kept.
+            }
+        }
+        return null
+    }
+
+    private fun fetchPage(
+        albumUrl: HttpUrl,
+        mediaKey: String,
+        pageToken: String,
+        authKey: String?,
+    ): ParsedAlbum? {
+        val endpoint = albumUrl.newBuilder()
+            .encodedPath("/_/PhotosUi/data/batchexecute")
+            .query(null)
+            .addQueryParameter("rpcids", GooglePhotosHtmlParser.PAGE_RPC_ID)
+            .addQueryParameter("rt", "c")
+            .build()
+        val form = FormBody.Builder()
+            .add("f.req", GooglePhotosHtmlParser.buildPageRequest(mediaKey, pageToken, authKey))
+            .build()
+        val request = Request.Builder()
+            .url(endpoint)
+            .header("User-Agent", DESKTOP_USER_AGENT)
+            .header("Accept-Language", "en-US,en;q=0.9")
+            .post(form)
+            .build()
+        return okHttpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("Album page request failed with HTTP ${response.code}")
+            response.body?.string()?.let(GooglePhotosHtmlParser::parsePageResponse)
+        }
     }
 
     private fun fetchAlbumHtmlFollowingAllRedirects(rawUrl: String): Pair<String, String> {
@@ -563,7 +706,13 @@ class AlbumScraperRepository(
         const val DESKTOP_USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-        private const val EXPIRED_REFRESH_COOLDOWN_MS = 30_000L
+        private const val EXPIRED_REFRESH_COOLDOWN_MS = 120_000L
+        private const val FULL_SYNC_INTERVAL_MS = 24L * 60L * 60L * 1000L
+
+        /** Google caps shared albums at 20,000 items, which is under 70 pages of 300. */
+        private const val MAX_EXTRA_PAGES = 70
+        private const val PAGE_ATTEMPTS = 3
+        private const val PAGE_RETRY_DELAY_MS = 800L
         private const val MAX_META_REFRESH_HOPS = 3
     }
 }

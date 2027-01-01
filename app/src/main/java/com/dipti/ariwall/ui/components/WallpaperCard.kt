@@ -4,14 +4,10 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,9 +26,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +42,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
@@ -53,6 +52,11 @@ import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.request.crossfade
 import com.dipti.ariwall.domain.model.Wallpaper
+import com.dipti.ariwall.ui.glass.GlassStroke
+import com.dipti.ariwall.ui.glass.photoBadge
+import com.dipti.ariwall.ui.glass.springPress
+import com.dipti.ariwall.ui.theme.Motion
+import com.dipti.ariwall.ui.theme.OverlayClip
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -71,23 +75,19 @@ fun WallpaperCard(
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
 
-    val cardScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.96f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
-        label = "cardScale",
+    // Cards settle into place the first time they appear, but not again when returning to the list.
+    var hasAppeared by rememberSaveable { mutableStateOf(isFastScrolling) }
+    val entrance by animateFloatAsState(
+        targetValue = if (hasAppeared) 1f else 0.92f,
+        animationSpec = Motion.glide(),
+        label = "cardEntrance",
     )
+    LaunchedEffect(Unit) { hasAppeared = true }
 
     val favScale by animateFloatAsState(
         targetValue = if (wallpaper.isFavorite) 1.15f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioLowBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
+        animationSpec = Motion.pop(),
         label = "favScale",
     )
 
@@ -111,13 +111,17 @@ fun WallpaperCard(
             Modifier.sharedElement(
                 sharedContentState = rememberSharedContentState(key = "wallpaper-${wallpaper.id}"),
                 animatedVisibilityScope = animatedVisibilityScope,
+                boundsTransform = { _, _ -> Motion.sharedBounds },
+                clipInOverlayDuringTransition = OverlayClip(cardShape),
             )
         }
     } else {
         Modifier
     }
 
-    val imageRequest = remember(wallpaper.thumbnailUrl, isFastScrolling) {
+    // Deliberately not keyed on isFastScrolling: a changed request would reload every visible image
+    // each time scrolling starts or stops.
+    val imageRequest = remember(wallpaper.thumbnailUrl) {
         ImageRequest.Builder(context)
             .data(wallpaper.thumbnailUrl)
             .allowHardware(true)
@@ -128,26 +132,23 @@ fun WallpaperCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .springPress(interactionSource, pressedScale = 0.96f)
             .graphicsLayer {
-                scaleX = cardScale
-                scaleY = cardScale
+                scaleX = entrance
+                scaleY = entrance
             }
             .clip(cardShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                     onClick()
                 },
             ),
         shape = cardShape,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-        ),
-        tonalElevation = 1.dp,
+        border = GlassStroke,
     ) {
         Box(
             modifier = Modifier
@@ -216,24 +217,16 @@ fun WallpaperCard(
                     "2K / QHD" -> "2K"
                     else -> badgeLabel
                 }
-                Surface(
+                Text(
+                    text = shortBadge,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.94f),
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(10.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color.Black.copy(alpha = 0.56f),
-                    border = BorderStroke(
-                        width = 0.75.dp,
-                        color = Color.White.copy(alpha = 0.20f),
-                    ),
-                ) {
-                    Text(
-                        text = shortBadge,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.94f),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
-                }
+                        .padding(10.dp)
+                        .photoBadge(RoundedCornerShape(50))
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                )
             }
 
             Box(
@@ -245,13 +238,13 @@ fun WallpaperCard(
                         Brush.verticalGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                Color.Black.copy(alpha = 0.62f),
+                                Color.Black.copy(alpha = 0.38f),
                             )
                         )
                     ),
             )
 
-            Surface(
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(10.dp)
@@ -259,42 +252,22 @@ fun WallpaperCard(
                     .graphicsLayer {
                         scaleX = favScale
                         scaleY = favScale
+                    }
+                    .photoBadge(CircleShape)
+                    .clickable(role = Role.Button) {
+                        haptics.performHapticFeedback(
+                            if (wallpaper.isFavorite) HapticFeedbackType.ToggleOff else HapticFeedbackType.Confirm
+                        )
+                        onToggleFavorite()
                     },
-                shape = CircleShape,
-                color = if (wallpaper.isFavorite) {
-                    MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.90f)
-                } else {
-                    Color.Black.copy(alpha = 0.48f)
-                },
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (wallpaper.isFavorite) {
-                        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f)
-                    } else {
-                        Color.White.copy(alpha = 0.2f)
-                    },
-                ),
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onToggleFavorite()
-                },
+                contentAlignment = Alignment.Center,
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (wallpaper.isFavorite) {
-                            Icons.Rounded.Favorite
-                        } else {
-                            Icons.Rounded.FavoriteBorder
-                        },
-                        contentDescription = if (wallpaper.isFavorite) {
-                            "Remove from favorites"
-                        } else {
-                            "Add to favorites"
-                        },
-                        tint = favTint,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+                Icon(
+                    imageVector = if (wallpaper.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = if (wallpaper.isFavorite) "Remove from favorites" else "Add to favorites",
+                    tint = favTint,
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
     }

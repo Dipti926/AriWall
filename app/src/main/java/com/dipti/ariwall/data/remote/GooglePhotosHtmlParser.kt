@@ -22,6 +22,10 @@ data class ParsedAlbumItem(
 data class ParsedAlbum(
     val title: String?,
     val items: List<ParsedAlbumItem>,
+    /** Continuation token for the next page, or null when [items] is the whole album. */
+    val nextPageToken: String? = null,
+    /** Google's own id for the shared album, needed to request further pages. */
+    val mediaKey: String? = null,
 )
 
 object GooglePhotosHtmlParser {
@@ -29,6 +33,7 @@ object GooglePhotosHtmlParser {
     private const val THUMBNAIL_SUFFIX = "=w600"
     private const val ORIGINAL_SUFFIX = "=s0"
     private const val MIN_PHOTO_DIMENSION_PX = 200
+    const val PAGE_RPC_ID = "snAcKc"
 
     private val EXCLUDED_PATH_MARKERS = listOf(
         "/a/",
@@ -107,60 +112,115 @@ object GooglePhotosHtmlParser {
         altMap: Map<String, String> = emptyMap(),
     ): ParsedAlbum {
         val dataArrays = extractInitDataCallbackArrays(html)
-        val seenBaseUrls = LinkedHashSet<String>()
+        val seenBaseUrls = HashSet<String>()
         val items = mutableListOf<ParsedAlbumItem>()
         var albumTitle: String? = null
+        var nextPageToken: String? = null
+        var mediaKey: String? = null
 
         for (rawJson in dataArrays) {
             val root = runCatching { JSONArray(rawJson) }.getOrNull() ?: continue
             if (albumTitle == null) {
                 albumTitle = extractAlbumTitleFromRoot(root)
             }
-            val candidateList = root.optJSONArray(1) ?: continue
-            for (i in 0 until candidateList.length()) {
-                val entry = candidateList.optJSONArray(i) ?: continue
-                val mediaMeta = entry.optJSONArray(1) ?: continue
-                val rawUrl = mediaMeta.optString(0).takeIf { it.isNotBlank() } ?: continue
-                val width = mediaMeta.optInt(1, 0)
-                val height = mediaMeta.optInt(2, 0)
-
-                if (width > 0 && height > 0 && (width < MIN_PHOTO_DIMENSION_PX || height < MIN_PHOTO_DIMENSION_PX)) {
-                    continue
-                }
-
-                val baseUrl = normalizeAndValidateBaseUrl(rawUrl, requirePwPath = false) ?: continue
-                if (!seenBaseUrls.add(baseUrl)) continue
-
-                val mediaId = entry.optString(0).takeIf { it.isNotBlank() } ?: sha256Short(baseUrl)
-                val createdAtMs = entry.optLong(2, 0L).coerceAtLeast(0L)
-                val addedAtMs = entry.optLong(5, 0L).coerceAtLeast(0L)
-                val safeWidth = width.coerceAtLeast(0)
-                val safeHeight = height.coerceAtLeast(0)
-                val title = extractItemTitle(entry, baseUrl, altMap)
-                val resLabel = computeResolutionLabel(safeWidth, safeHeight)
-
-                items.add(
-                    ParsedAlbumItem(
-                        id = mediaId,
-                        baseUrl = baseUrl,
-                        thumbnailUrl = "$baseUrl$THUMBNAIL_SUFFIX",
-                        originalUrl = "$baseUrl$ORIGINAL_SUFFIX",
-                        width = safeWidth,
-                        height = safeHeight,
-                        createdAtMs = createdAtMs,
-                        addedAtMs = addedAtMs,
-                        sortOrder = items.size,
-                        title = title,
-                        resolutionLabel = resLabel,
-                    )
-                )
+            val before = items.size
+            appendEntries(root, altMap, seenBaseUrls, items)
+            if (items.size > before && nextPageToken == null) {
+                nextPageToken = extractNextPageToken(root)
+                mediaKey = root.optJSONArray(3)?.optString(0)?.takeIf { it.isNotBlank() && it != "null" }
             }
         }
 
         return ParsedAlbum(
             title = albumTitle ?: extractMetaAlbumTitle(html),
             items = items,
+            nextPageToken = nextPageToken,
+            mediaKey = mediaKey,
         )
+    }
+
+    /**
+     * Form value for the `snAcKc` RPC, the same call the Google Photos web page makes when a
+     * shared album is scrolled past the ~300 photos embedded in its HTML.
+     */
+    fun buildPageRequest(mediaKey: String, pageToken: String, authKey: String?): String {
+        val arguments = JSONArray()
+            .put(mediaKey)
+            .put(pageToken)
+            .put(JSONObject.NULL)
+            .put(authKey ?: JSONObject.NULL)
+        val call = JSONArray()
+            .put(PAGE_RPC_ID)
+            .put(arguments.toString())
+            .put(JSONObject.NULL)
+            .put("generic")
+        return JSONArray().put(JSONArray().put(call)).toString()
+    }
+
+    /** Parses a `batchexecute` response, or returns null if it carries no album page. */
+    fun parsePageResponse(body: String): ParsedAlbum? {
+        for (line in body.lineSequence()) {
+            if (!line.startsWith("[[")) continue
+            val envelopes = runCatching { JSONArray(line) }.getOrNull() ?: continue
+            for (i in 0 until envelopes.length()) {
+                val envelope = envelopes.optJSONArray(i) ?: continue
+                if (envelope.optString(0) != "wrb.fr" || envelope.optString(1) != PAGE_RPC_ID) continue
+                val payload = envelope.opt(2) as? String ?: continue
+                val root = runCatching { JSONArray(payload) }.getOrNull() ?: continue
+                val items = mutableListOf<ParsedAlbumItem>()
+                appendEntries(root, emptyMap(), HashSet(), items)
+                return ParsedAlbum(
+                    title = null,
+                    items = items,
+                    nextPageToken = extractNextPageToken(root),
+                )
+            }
+        }
+        return null
+    }
+
+    private fun extractNextPageToken(root: JSONArray): String? =
+        (root.opt(2) as? String)?.takeIf { it.isNotBlank() }
+
+    private fun appendEntries(
+        root: JSONArray,
+        altMap: Map<String, String>,
+        seenBaseUrls: MutableSet<String>,
+        items: MutableList<ParsedAlbumItem>,
+    ) {
+        val candidateList = root.optJSONArray(1) ?: return
+        for (i in 0 until candidateList.length()) {
+            val entry = candidateList.optJSONArray(i) ?: continue
+            val mediaMeta = entry.optJSONArray(1) ?: continue
+            val rawUrl = mediaMeta.optString(0).takeIf { it.isNotBlank() } ?: continue
+            val width = mediaMeta.optInt(1, 0)
+            val height = mediaMeta.optInt(2, 0)
+
+            if (width > 0 && height > 0 && (width < MIN_PHOTO_DIMENSION_PX || height < MIN_PHOTO_DIMENSION_PX)) {
+                continue
+            }
+
+            val baseUrl = normalizeAndValidateBaseUrl(rawUrl, requirePwPath = false) ?: continue
+            if (!seenBaseUrls.add(baseUrl)) continue
+
+            val safeWidth = width.coerceAtLeast(0)
+            val safeHeight = height.coerceAtLeast(0)
+            items.add(
+                ParsedAlbumItem(
+                    id = entry.optString(0).takeIf { it.isNotBlank() } ?: sha256Short(baseUrl),
+                    baseUrl = baseUrl,
+                    thumbnailUrl = "$baseUrl$THUMBNAIL_SUFFIX",
+                    originalUrl = "$baseUrl$ORIGINAL_SUFFIX",
+                    width = safeWidth,
+                    height = safeHeight,
+                    createdAtMs = entry.optLong(2, 0L).coerceAtLeast(0L),
+                    addedAtMs = entry.optLong(5, 0L).coerceAtLeast(0L),
+                    sortOrder = items.size,
+                    title = extractItemTitle(entry, baseUrl, altMap),
+                    resolutionLabel = computeResolutionLabel(safeWidth, safeHeight),
+                )
+            )
+        }
     }
 
     internal fun extractItemTitle(

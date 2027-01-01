@@ -9,14 +9,21 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.dipti.ariwall.domain.model.WallpaperAlbum
 
 @Database(
-    entities = [WallpaperEntity::class, WallpaperAlbumEntity::class, GitHubTreeCacheEntity::class],
-    version = 4,
+    entities = [
+        WallpaperEntity::class,
+        WallpaperAlbumEntity::class,
+        GitHubTreeCacheEntity::class,
+        TasteWeightEntity::class,
+        RotationHistoryEntity::class,
+    ],
+    version = 5,
     exportSchema = false,
 )
 abstract class AriWallDatabase : RoomDatabase() {
     abstract fun wallpaperDao(): WallpaperDao
     abstract fun wallpaperAlbumDao(): WallpaperAlbumDao
     abstract fun gitHubTreeCacheDao(): GitHubTreeCacheDao
+    abstract fun tasteDao(): TasteDao
 
     companion object {
         private const val DB_NAME = "ariwall.db"
@@ -155,13 +162,41 @@ abstract class AriWallDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `wallpaper_albums` ADD COLUMN `last_full_sync_at_ms` INTEGER")
+                // Earlier versions only ever stored the first ~300 photos of an album. Marking the
+                // albums as never synced makes the next launch fetch the rest straight away.
+                db.execSQL("UPDATE `wallpaper_albums` SET `last_synced_at_ms` = NULL")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `taste_weights` (
+                        `feature` TEXT NOT NULL,
+                        `weight` REAL NOT NULL,
+                        `updated_at_ms` INTEGER NOT NULL,
+                        PRIMARY KEY(`feature`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `rotation_history` (
+                        `wallpaper_id` TEXT NOT NULL,
+                        `shown_at_ms` INTEGER NOT NULL,
+                        PRIMARY KEY(`wallpaper_id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun create(context: Context): AriWallDatabase {
             return Room.databaseBuilder(
                 context.applicationContext,
                 AriWallDatabase::class.java,
                 DB_NAME,
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
         }

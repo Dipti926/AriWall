@@ -2,9 +2,13 @@ package com.dipti.ariwall.data.remote
 
 import com.dipti.ariwall.data.local.UserPreferencesRepository
 import com.dipti.ariwall.data.local.WallpaperDao
+import com.dipti.ariwall.data.local.toDomain
 import com.dipti.ariwall.data.local.toEntity
+import com.dipti.ariwall.data.remote.providers.PortraitFirstSchedule
 import com.dipti.ariwall.data.remote.providers.ProviderConfig
 import com.dipti.ariwall.data.remote.providers.WallpaperProvider
+import com.dipti.ariwall.domain.model.OrientationMode
+import com.dipti.ariwall.domain.model.PhoneFit
 import com.dipti.ariwall.domain.model.SourceQueryFilter
 import com.dipti.ariwall.domain.model.Wallpaper
 import com.dipti.ariwall.domain.model.WallpaperSource
@@ -68,11 +72,11 @@ class UnifiedWallpaperRepository(
                 )
             }
 
-            return@withContext provider.fetchPage(page, pageSize, filter, config)
+            return@withContext fetchPortraitFirst(provider, page, pageSize, filter, config)
                 .map { items ->
-                    persistRemoteItems(items)
+                    val stored = persistRemoteItems(items)
                     _sourceWarnings.value = emptyList()
-                    UnifiedPageResult(items = items, sourceWarnings = emptyList())
+                    UnifiedPageResult(items = rankForPhone(stored, filter), sourceWarnings = emptyList())
                 }
                 .onFailure { err ->
                     _sourceWarnings.value = listOf("${selected.shortLabel}: ${err.message ?: "failed to load"}")
@@ -96,7 +100,7 @@ class UnifiedWallpaperRepository(
             readyProviders.map { provider ->
                 async {
                     val result = runCatching {
-                        provider.fetchPage(page, perProviderPageSize, filter, config).getOrThrow()
+                        fetchPortraitFirst(provider, page, perProviderPageSize, filter, config).getOrThrow()
                     }
                     provider.source to result
                 }
@@ -119,8 +123,10 @@ class UnifiedWallpaperRepository(
             warnings.add("API key needed for $names (Settings → Sources)")
         }
 
-        val interleaved = roundRobinInterleave(successfulBuckets).distinctBy { it.id }
-        persistRemoteItems(interleaved)
+        val interleaved = rankForPhone(
+            persistRemoteItems(roundRobinInterleave(successfulBuckets).distinctBy { it.id }),
+            filter,
+        )
         _sourceWarnings.value = warnings
 
         if (interleaved.isEmpty() && successfulBuckets.isEmpty() && warnings.isNotEmpty()) {
@@ -149,11 +155,44 @@ class UnifiedWallpaperRepository(
         }
     }
 
-    private suspend fun persistRemoteItems(items: List<Wallpaper>) {
+    /**
+     * Without an orientation filter the feed still leads with portrait images: sources that can be
+     * asked for them are, and landscape pages are mixed in less often.
+     */
+    private suspend fun fetchPortraitFirst(
+        provider: WallpaperProvider,
+        page: Int,
+        pageSize: Int,
+        filter: SourceQueryFilter,
+        config: ProviderConfig,
+    ): Result<List<Wallpaper>> {
+        if (filter.orientation != OrientationMode.ALL || !provider.supportsOrientationQuery) {
+            return provider.fetchPage(page, pageSize, filter, config)
+        }
+        val (orientation, orientationPage) = PortraitFirstSchedule.resolve(page)
+        val result = provider.fetchPage(orientationPage, pageSize, filter.copy(orientation = orientation), config)
+        val portraitExhausted = orientation == OrientationMode.PORTRAIT && result.getOrNull()?.isEmpty() == true
+        return if (portraitExhausted) {
+            provider.fetchPage(orientationPage, pageSize, filter.copy(orientation = OrientationMode.LANDSCAPE), config)
+        } else {
+            result
+        }
+    }
+
+    private fun rankForPhone(items: List<Wallpaper>, filter: SourceQueryFilter): List<Wallpaper> =
+        if (filter.orientation == OrientationMode.ALL) {
+            PhoneFit.rank(items, liftDark = !filter.sortRecentFirst)
+        } else {
+            items
+        }
+
+    /** Stores remote items and returns them enriched with anything already measured on-device. */
+    private suspend fun persistRemoteItems(items: List<Wallpaper>): List<Wallpaper> {
         val remoteOnly = items.filter { it.source != WallpaperSource.GOOGLE_PHOTOS }
-        if (remoteOnly.isEmpty()) return
-        val entities = remoteOnly.map { it.toEntity() }
-        wallpaperDao.upsertRemotePreservingFavorites(entities)
+        if (remoteOnly.isEmpty()) return items
+        val storedById = wallpaperDao.upsertRemotePreservingFavorites(remoteOnly.map { it.toEntity() })
+            .associateBy { it.id }
+        return items.map { storedById[it.id]?.toDomain() ?: it }
     }
 
     companion object {

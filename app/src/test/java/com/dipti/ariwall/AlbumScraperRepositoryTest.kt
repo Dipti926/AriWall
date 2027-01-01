@@ -246,6 +246,108 @@ class AlbumScraperRepositoryTest {
         assertEquals(null, fakeAlbumDao.getById("ok")?.lastError)
     }
 
+    @Test
+    fun readsEveryPageOfAnAlbumBeyondTheFirst() = runTest {
+        val album = PagedAlbumServer(pageCount = 4)
+        album.install()
+
+        val summary = repository.syncAllEnabledAlbums()
+
+        assertEquals(8, summary.totalWallpapers)
+        assertEquals(8, fakeDao.items.value.size)
+        assertEquals((0..7).toList(), fakeDao.items.value.map { it.sortOrder })
+        assertEquals(listOf("token-1", "token-2", "token-3"), album.requestedTokens)
+        assertEquals(fakeClockMs, fakeAlbumDao.getById("paged")?.lastFullSyncAtMs)
+    }
+
+    @Test
+    fun failedPageKeepsPhotosStoredEarlier() = runTest {
+        val album = PagedAlbumServer(pageCount = 4)
+        album.install()
+        repository.syncAllEnabledAlbums()
+
+        album.failFromPage = 2
+        val summary = repository.syncAllEnabledAlbums()
+
+        assertEquals(1, summary.succeededAlbums)
+        assertEquals(8, fakeDao.items.value.size)
+    }
+
+    @Test
+    fun removedPhotosDisappearAfterACompleteSync() = runTest {
+        val album = PagedAlbumServer(pageCount = 4)
+        album.install()
+        repository.syncAllEnabledAlbums()
+
+        album.pageCount = 2
+        repository.syncAllEnabledAlbums()
+
+        assertEquals(4, fakeDao.items.value.size)
+    }
+
+    @Test
+    fun periodicCheckOnlyReadsFurtherPagesWhenSomethingIsNewOrADayHasPassed() = runTest {
+        val album = PagedAlbumServer(pageCount = 3)
+        album.install()
+        repository.syncAllEnabledAlbums()
+        album.requestedTokens.clear()
+
+        fakeClockMs += 60L * 60L * 1000L
+        val unchanged = repository.syncIfDue(1_000L)
+        assertTrue(unchanged.didSync)
+        assertEquals(6, unchanged.totalWallpapers)
+        assertTrue(album.requestedTokens.isEmpty())
+
+        album.newestPhoto = true
+        fakeClockMs += 60L * 60L * 1000L
+        assertEquals(1, repository.syncIfDue(1_000L).newWallpapersCount)
+        assertEquals(2, album.requestedTokens.size)
+
+        album.requestedTokens.clear()
+        fakeClockMs += 25L * 60L * 60L * 1000L
+        repository.syncIfDue(1_000L)
+        assertEquals(2, album.requestedTokens.size)
+    }
+
+    /** Mimics Google Photos: page one inside the HTML, the others through the batchexecute RPC. */
+    private inner class PagedAlbumServer(var pageCount: Int) {
+        var failFromPage = Int.MAX_VALUE
+        var newestPhoto = false
+        val requestedTokens = mutableListOf<String>()
+
+        suspend fun install() {
+            fakeAlbumDao.upsert(
+                WallpaperAlbumEntity(
+                    "paged", "Paged", server.url("/share/AF1QPaged?key=secret").toString(),
+                    true, true, 0, null, 0, null,
+                )
+            )
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    if (request.method == "GET") {
+                        val extra = if (newestPhoto) entry("newest") + "," else ""
+                        return MockResponse().setBody(
+                            "<script>AF_initDataCallback({key:'ds:1',data:[null,[$extra${entries(0)}]," +
+                                "${token(0)},[\"AF1QPaged\",\"Paged\"]],sideChannel:{}});</script>"
+                        )
+                    }
+                    val form = java.net.URLDecoder.decode(request.body.readUtf8(), "UTF-8")
+                    assertTrue(form.contains("AF1QPaged") && form.contains("secret"))
+                    val page = Regex("token-(\\d+)").find(form)!!.groupValues[1].toInt()
+                    requestedTokens.add("token-$page")
+                    if (page >= failFromPage) return MockResponse().setResponseCode(500)
+                    val payload = org.json.JSONObject.quote("[null,[${entries(page)}],${token(page)}]")
+                    return MockResponse().setBody(")]}'\n\n123\n[[\"wrb.fr\",\"snAcKc\",$payload,null]]\n")
+                }
+            }
+        }
+
+        private fun token(page: Int) = if (page + 1 < pageCount) "\"token-${page + 1}\"" else "\"\""
+        private fun entries(page: Int) = (0..1).joinToString(",") { entry("p${page}n$it") }
+        private fun entry(name: String) =
+            "[\"$name\",[\"https://lh3.googleusercontent.com/pw/AP1GczPagedAlbumPhoto_$name\",1080,2400],1,\"x\",0,2]"
+    }
+
     private class FakeSyncSettingsStore : SyncSettingsStore {
         var settings = UserSettings()
         override suspend fun getCurrentSettings(): UserSettings = settings
@@ -305,6 +407,10 @@ class AlbumScraperRepositoryTest {
             }
         }
 
+        override suspend fun updateFullSync(id: String, syncedAtMs: Long) {
+            albums.value = albums.value.map { if (it.id == id) it.copy(lastFullSyncAtMs = syncedAtMs) else it }
+        }
+
         override suspend fun updateSyncError(id: String, error: String?) {
             albums.value = albums.value.map { if (it.id == id) it.copy(lastError = error) else it }
         }
@@ -334,6 +440,18 @@ class AlbumScraperRepositoryTest {
 
         override fun observeById(id: String): Flow<WallpaperEntity?> =
             items.map { list -> list.firstOrNull { it.id == id } }
+
+        override fun observeTotalCount(): Flow<Int> =
+            items.map { list -> list.distinctBy { it.baseUrl }.size }
+
+        override fun observeEnabledCount(): Flow<Int> =
+            observeEnabled().map { list -> list.distinctBy { it.baseUrl }.size }
+
+        override suspend fun getByAlbumId(albumId: String): List<WallpaperEntity> =
+            items.value.filter { it.albumId == albumId }
+
+        override suspend fun getByIds(ids: List<String>): List<WallpaperEntity> =
+            items.value.filter { it.id in ids }
 
         override suspend fun getById(id: String): WallpaperEntity? =
             items.value.firstOrNull { it.id == id }
