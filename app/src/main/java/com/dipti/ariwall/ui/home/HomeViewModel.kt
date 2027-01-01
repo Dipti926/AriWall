@@ -19,7 +19,6 @@ import com.dipti.ariwall.domain.model.WallpaperAlbum
 import com.dipti.ariwall.domain.model.WallpaperSource
 import com.dipti.ariwall.domain.repository.WallpaperRepository
 import com.dipti.ariwall.domain.usecase.GetWallpapersUseCase
-import com.dipti.ariwall.domain.usecase.SyncAlbumUseCase
 import com.dipti.ariwall.domain.usecase.ToggleFavoriteUseCase
 import com.dipti.ariwall.domain.usecase.WallpaperQuery
 import kotlinx.coroutines.Dispatchers
@@ -74,7 +73,6 @@ class HomeViewModel(
     private val preferencesRepository: UserPreferencesRepository,
     private val foregroundAutoSyncController: ForegroundAutoSyncController,
     private val getWallpapersUseCase: GetWallpapersUseCase,
-    private val syncAlbumUseCase: SyncAlbumUseCase,
     private val toggleFavoriteUseCase: ToggleFavoriteUseCase,
 ) : ViewModel() {
 
@@ -305,7 +303,8 @@ class HomeViewModel(
             isManualRefreshing.value = true
             errorMessage.value = null
             if (selectedSource.value == null || selectedSource.value == WallpaperSource.GOOGLE_PHOTOS) {
-                runCatching { syncAlbumUseCase() }
+                // Quick check for new photos; Settings offers a complete re-read.
+                runCatching { wallpaperRepository.syncIfDue(maxAgeMs = 0L) }
             }
             refreshTick.value = System.currentTimeMillis()
             isManualRefreshing.value = false
@@ -353,8 +352,7 @@ class HomeViewModel(
         private val preferencesRepository: UserPreferencesRepository,
         private val foregroundAutoSyncController: ForegroundAutoSyncController,
         private val getWallpapersUseCase: GetWallpapersUseCase,
-        private val syncAlbumUseCase: SyncAlbumUseCase,
-        private val toggleFavoriteUseCase: ToggleFavoriteUseCase,
+            private val toggleFavoriteUseCase: ToggleFavoriteUseCase,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -364,7 +362,6 @@ class HomeViewModel(
                 preferencesRepository = preferencesRepository,
                 foregroundAutoSyncController = foregroundAutoSyncController,
                 getWallpapersUseCase = getWallpapersUseCase,
-                syncAlbumUseCase = syncAlbumUseCase,
                 toggleFavoriteUseCase = toggleFavoriteUseCase,
             ) as T
         }

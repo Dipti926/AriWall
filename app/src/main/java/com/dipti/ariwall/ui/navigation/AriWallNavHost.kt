@@ -123,7 +123,6 @@ fun AriWallNavHost(
                                 preferencesRepository = container.userPreferencesRepository,
                                 foregroundAutoSyncController = container.foregroundAutoSyncController,
                                 getWallpapersUseCase = container.getWallpapersUseCase,
-                                syncAlbumUseCase = container.syncAlbumUseCase,
                                 toggleFavoriteUseCase = container.toggleFavoriteUseCase,
                             )
                         )

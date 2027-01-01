@@ -5,6 +5,47 @@ All notable changes to **AriWall** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] - 2027-01-01
+
+### Added
+- **Complete Google Photos albums**
+  - Albums now load in full instead of stopping at the first ~300 photos. The three built-in albums went from about 900 to about 6,900 wallpapers.
+  - The first photos appear right away while the rest load in the background. If loading is interrupted, everything already stored is kept.
+- **Portrait first**
+  - Explore, search and categories list tall portrait wallpapers first, with dark AMOLED-friendly ones moved slightly forward. Landscape wallpapers stay available further down or through the `Landscape` chip.
+  - Wallhaven, Unsplash and Pexels are asked for portrait images directly.
+- **Set wallpaper with another app**
+  - The Set sheet (preview and Studio Editor) has a new `Use another app` option that opens your gallery, launcher or wallpaper app.
+- **Auto-rotation that learns your taste**
+  - Learns from the wallpapers you set, favorite, download, share, skip or replace, looking at tone, colour, category, album, author and title words. Older choices gradually count for less, and some picks stay random so you keep discovering new styles.
+  - `Settings → Auto-Rotate` shows what it has learned, with a switch to turn learning off and a button to forget everything. This data never leaves the phone.
+- **New rotation intervals:** 15 min, 30 min, 1 h and 3 h, in addition to 6, 12, 24, 48 h and custom.
+
+### Changed
+- **Glass interface**
+  - Navigation bar, title bars, sheets, dialogs and preview controls are now frosted glass with a live blur of whatever is behind them (Android 12+; older versions get a translucent look).
+- **Animations**
+  - Spring-based motion throughout: cards grow into the preview, the navigation highlight glides between tabs, tabs and detail screens slide in the direction of travel, and controls respond to touch.
+  - Preview: double-tap zooms smoothly into the tapped spot, and a vertical swipe closes it.
+- **Haptics**
+  - Distinct feedback for taps, selections, switches, sliders, pull-to-refresh, success and errors, adapted to what each Android version supports.
+- Pull-to-refresh and periodic sync only check for new photos, which takes a few seconds. Whole albums are re-read once a day, or any time with `Settings → Refresh All Albums`.
+
+### Fixed
+- **Auto-rotation not starting at the chosen interval.** It used to wait until Wi-Fi, battery level and Android's background scheduler all lined up. Now:
+  - an alarm triggers the change on time, even while the phone is dozing, with a second periodic check as a safety net;
+  - upcoming wallpapers are downloaded in advance, so the change itself works offline;
+  - missed changes are caught up after a reboot, app update or force-stop;
+  - setting a wallpaper yourself restarts the interval.
+  - Settings shows the next planned change and warns if Android's battery optimisation is holding the app back.
+- The album switcher and `Sort by newest` on Explore had no effect on the feed.
+- Possible crash while scrolling when a source returned the same wallpaper twice.
+- Every filter change after a manual refresh downloaded all albums again.
+- Images reloaded each time scrolling started or stopped.
+
+### Packaging
+- Single universal signed APK (`AriWall-v2.2.0.apk`, `versionCode = 8`). Installs directly over `v1.3.0` and later; favorites, albums and settings are kept (Room schema v5).
+
 ## [2.1.0] - 2026-12-31
 
 ### Added
