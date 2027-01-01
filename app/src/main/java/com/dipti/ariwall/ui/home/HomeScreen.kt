@@ -161,6 +161,7 @@ fun HomeScreen(
         snackbarHost = {
             GlassSnackbarHost(
                 hostState = snackbarHostState,
+                backdrop = backdrop,
                 modifier = Modifier.padding(bottom = 92.dp),
             )
         },

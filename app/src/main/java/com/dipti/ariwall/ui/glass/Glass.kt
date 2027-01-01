@@ -344,9 +344,17 @@ fun GlassDialog(
 }
 
 @Composable
-fun GlassSnackbarHost(hostState: SnackbarHostState, modifier: Modifier = Modifier) {
+fun GlassSnackbarHost(
+    hostState: SnackbarHostState,
+    modifier: Modifier = Modifier,
+    backdrop: HazeState? = LocalGlassBackdrop.current,
+) {
     SnackbarHost(hostState = hostState, modifier = modifier) { data ->
-        Box(modifier = Modifier.padding(horizontal = 12.dp).glass(RoundedCornerShape(22.dp))) {
+        Box(
+            modifier = Modifier
+                .padding(horizontal = 12.dp)
+                .glass(RoundedCornerShape(22.dp), backdrop = backdrop),
+        ) {
             Snackbar(
                 snackbarData = data,
                 containerColor = Color.Transparent,
