@@ -1,135 +1,68 @@
-(() => {
-  const screenshots = [
-    {
-      src: "assets/screenshots/explore-home.jpg",
-      alt: "AriWall Explore Feed showing staggered wallpaper grid, All Sources switcher, resolution filter chips, and floating navigation bar",
-      caption: "Explore Feed — True OLED 2-column staggered grid with source switcher and resolution filters."
-    },
-    {
-      src: "assets/screenshots/categories.jpg",
-      alt: "AriWall Smart Categories screen showing AMOLED and Dark hero card plus 4K, Portrait, Widescreen, and General Collection cards",
-      caption: "Smart Categories — Local on-device grouping across AMOLED & Dark, 4K & Ultra HD, Portrait, and Widescreen."
-    },
-    {
-      src: "assets/screenshots/settings-albums.jpg",
-      alt: "AriWall Settings and Albums Manager showing Visual Vibes, D O M A, and Wallpaper Zone albums with toggles and sync controls",
-      caption: "Albums & Settings — Manage preconfigured or custom Google Photos sources and Foreground Auto-Sync."
-    }
-  ];
+// Navigation pill: one highlight that glides to the section being read, as in the app.
+const pill = document.querySelector(".pill");
+const highlight = pill.querySelector(".pill-highlight");
+const links = [...pill.querySelectorAll("a")];
+const sections = links.map((link) => document.querySelector(link.hash));
+let current = null;
 
-  // Mobile menu toggle
-  const navToggle = document.getElementById("nav-toggle");
-  const navMenu = document.getElementById("nav-menu");
-  if (navToggle && navMenu) {
-    navToggle.addEventListener("click", () => {
-      const open = navMenu.classList.toggle("is-open");
-      navToggle.setAttribute("aria-expanded", String(open));
-    });
+function select(link) {
+  current = link;
+  links.forEach((item) => (item === link ? item.setAttribute("aria-current", "true") : item.removeAttribute("aria-current")));
+  highlight.style.opacity = link ? 1 : 0;
+  if (!link) return;
+  highlight.style.width = `${link.offsetWidth}px`;
+  highlight.style.transform = `translateX(${link.offsetLeft}px)`;
+}
 
-    navMenu.querySelectorAll("a").forEach((link) => {
-      link.addEventListener("click", () => {
-        navMenu.classList.remove("is-open");
-        navToggle.setAttribute("aria-expanded", "false");
-      });
-    });
-  }
+function update() {
+  const line = innerHeight * 0.45;
+  const index = sections.findLastIndex((section) => section.getBoundingClientRect().top < line);
+  const link = links[index] ?? null;
+  if (link !== current) select(link);
+}
+addEventListener("scroll", update, { passive: true });
+addEventListener("resize", () => select(current));
+document.fonts?.ready.then(() => select(current));
+update();
+links.forEach((link) => link.addEventListener("click", () => navigator.vibrate?.(8)));
 
-  // Copy SHA-256 fingerprint
-  const copyBtn = document.getElementById("copy-sha-btn");
-  if (copyBtn) {
-    copyBtn.addEventListener("click", async () => {
-      const sha = copyBtn.getAttribute("data-sha") || "";
-      try {
-        await navigator.clipboard.writeText(sha);
-      } catch {
-        const helper = document.createElement("textarea");
-        helper.value = sha;
-        helper.style.position = "fixed";
-        helper.style.opacity = "0";
-        document.body.appendChild(helper);
-        helper.select();
-        document.execCommand("copy");
-        document.body.removeChild(helper);
-      }
-      const prev = copyBtn.textContent;
-      copyBtn.textContent = "Copied";
-      copyBtn.classList.add("copied");
-      setTimeout(() => {
-        copyBtn.textContent = prev || "Copy";
-        copyBtn.classList.remove("copied");
-      }, 1800);
-    });
-  }
-
-  // Screenshot Lightbox
-  const lightbox = document.getElementById("lightbox");
-  const lightboxImg = document.getElementById("lightbox-img");
-  const lightboxCaption = document.getElementById("lightbox-caption");
-  const closeBtn = document.getElementById("lightbox-close");
-  const prevBtn = document.getElementById("lightbox-prev");
-  const nextBtn = document.getElementById("lightbox-next");
-  let currentIndex = 0;
-
-  function renderLightbox(index) {
-    currentIndex = (index + screenshots.length) % screenshots.length;
-    const item = screenshots[currentIndex];
-    lightboxImg.src = item.src;
-    lightboxImg.alt = item.alt;
-    lightboxCaption.textContent = item.caption;
-  }
-
-  function openLightbox(index) {
-    if (!lightbox) return;
-    renderLightbox(index);
-    lightbox.hidden = false;
-    document.body.style.overflow = "hidden";
-    closeBtn?.focus();
-  }
-
-  function closeLightbox() {
-    if (!lightbox) return;
-    lightbox.hidden = true;
-    document.body.style.overflow = "";
-  }
-
-  document.querySelectorAll("[data-lightbox-index]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const idx = Number(btn.getAttribute("data-lightbox-index"));
-      openLightbox(Number.isFinite(idx) ? idx : 0);
-    });
+// Screenshot viewer
+const viewer = document.getElementById("viewer");
+const viewerImage = viewer.querySelector("img");
+document.querySelectorAll("[data-shot]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const image = button.querySelector("img");
+    viewerImage.src = image.src;
+    viewerImage.alt = image.alt;
+    viewer.showModal();
   });
+});
+viewer.addEventListener("click", (event) => event.target !== viewerImage && viewer.close());
 
-  closeBtn?.addEventListener("click", closeLightbox);
-  prevBtn?.addEventListener("click", () => renderLightbox(currentIndex - 1));
-  nextBtn?.addEventListener("click", () => renderLightbox(currentIndex + 1));
-
-  lightbox?.addEventListener("click", (e) => {
-    if (e.target === lightbox) closeLightbox();
-  });
-
-  document.addEventListener("keydown", (e) => {
-    if (!lightbox || lightbox.hidden) return;
-    if (e.key === "Escape") closeLightbox();
-    if (e.key === "ArrowLeft") renderLightbox(currentIndex - 1);
-    if (e.key === "ArrowRight") renderLightbox(currentIndex + 1);
-  });
-
-  // Scroll reveal
-  const reveals = document.querySelectorAll(".reveal");
-  if ("IntersectionObserver" in window) {
-    const observer = new IntersectionObserver(
-      (entries, obs) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("is-visible");
-            obs.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.12, rootMargin: "0px 0px -30px 0px" }
-    );
-    reveals.forEach((el) => observer.observe(el));
-  } else {
-    reveals.forEach((el) => el.classList.add("is-visible"));
+// Copy certificate fingerprint
+const copy = document.getElementById("copy");
+copy.addEventListener("click", async () => {
+  const code = document.getElementById("sha");
+  try {
+    await navigator.clipboard.writeText(code.textContent);
+    copy.textContent = "Copied";
+  } catch {
+    getSelection().selectAllChildren(code);
+    copy.textContent = "Selected, press copy";
   }
-})();
+  setTimeout(() => (copy.textContent = "Copy fingerprint"), 2000);
+});
+
+// The page ships with working links; this moves them to the newest release when there is one.
+fetch("https://api.github.com/repos/Dipti926/AriWall/releases/latest")
+  .then((response) => (response.ok ? response.json() : Promise.reject()))
+  .then((release) => {
+    const apk = release.assets.find((asset) => asset.name.endsWith(".apk"));
+    if (!apk) return;
+    const set = (selector, change) => document.querySelectorAll(selector).forEach(change);
+    set("[data-apk]", (link) => (link.href = apk.browser_download_url));
+    set("[data-notes]", (link) => (link.href = release.html_url));
+    set("[data-version]", (label) => (label.textContent = release.tag_name));
+    set("[data-size]", (label) => (label.textContent = `${(apk.size / 1e6).toFixed(1)} MB`));
+  })
+  .catch(() => {});
