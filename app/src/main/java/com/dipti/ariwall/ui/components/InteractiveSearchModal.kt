@@ -5,9 +5,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,15 +37,10 @@ import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,6 +62,12 @@ import coil3.ImageLoader
 import com.dipti.ariwall.domain.model.ResolutionFilter
 import com.dipti.ariwall.domain.model.Wallpaper
 import com.dipti.ariwall.domain.model.WallpaperAlbum
+import com.dipti.ariwall.ui.glass.FrostedIcon
+import com.dipti.ariwall.ui.glass.GlassChip
+import com.dipti.ariwall.ui.glass.GlassSheet
+import com.dipti.ariwall.ui.glass.frosted
+import com.dipti.ariwall.ui.glass.springPress
+import com.dipti.ariwall.ui.theme.Motion
 import kotlinx.coroutines.delay
 
 private enum class OrientationFilter {
@@ -88,25 +89,18 @@ fun SearchTriggerPill(
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
-    Surface(
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
         modifier = modifier
+            .springPress(interactionSource, pressedScale = 0.97f)
             .fillMaxWidth()
-            .heightIn(min = 52.dp),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (query.isNotBlank()) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+            .heightIn(min = 52.dp)
+            .frosted(RoundedCornerShape(50))
+            .clickable(interactionSource = interactionSource, indication = null) {
+                haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                onClick()
             },
-        ),
-        tonalElevation = 2.dp,
-        onClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onClick()
-        },
+        contentAlignment = Alignment.Center,
     ) {
         Row(
             modifier = Modifier
@@ -139,7 +133,7 @@ fun SearchTriggerPill(
             if (query.isNotBlank()) {
                 IconButton(
                     onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                         onClearClick()
                     },
                     modifier = Modifier.size(36.dp),
@@ -152,14 +146,7 @@ fun SearchTriggerPill(
                     )
                 }
             } else {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                    ),
-                ) {
+                Box(modifier = Modifier.frosted(RoundedCornerShape(50))) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -201,7 +188,6 @@ fun InteractiveSearchModal(
     onExpiredLink: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val haptics = LocalHapticFeedback.current
@@ -229,13 +215,7 @@ fun InteractiveSearchModal(
         runCatching { focusRequester.requestFocus() }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 4.dp,
-    ) {
+    GlassSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -243,17 +223,13 @@ fun InteractiveSearchModal(
                 .navigationBarsPadding(),
         ) {
             // Search Input Pill
-            Surface(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
-                    .heightIn(min = 52.dp),
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                ),
+                    .heightIn(min = 52.dp)
+                    .frosted(RoundedCornerShape(50), strength = 1.3f),
+                contentAlignment = Alignment.Center,
             ) {
                 Row(
                     modifier = Modifier
@@ -305,7 +281,7 @@ fun InteractiveSearchModal(
                     ) {
                         IconButton(
                             onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                                 onClearQuery()
                             },
                             modifier = Modifier.size(38.dp),
@@ -332,12 +308,11 @@ fun InteractiveSearchModal(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OrientationCountPill(
+                GlassChip(
                     label = "Mobile / Portrait ($portraitCount)",
                     icon = Icons.Rounded.Smartphone,
                     selected = orientationFilter == OrientationFilter.PORTRAIT,
                     onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         orientationFilter = if (orientationFilter == OrientationFilter.PORTRAIT) {
                             OrientationFilter.ALL
                         } else {
@@ -345,12 +320,11 @@ fun InteractiveSearchModal(
                         }
                     },
                 )
-                OrientationCountPill(
+                GlassChip(
                     label = "Desktop / Landscape ($landscapeCount)",
                     icon = Icons.Rounded.DesktopWindows,
                     selected = orientationFilter == OrientationFilter.LANDSCAPE,
                     onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         orientationFilter = if (orientationFilter == OrientationFilter.LANDSCAPE) {
                             OrientationFilter.ALL
                         } else {
@@ -371,34 +345,24 @@ fun InteractiveSearchModal(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (albums.isNotEmpty()) {
-                    FilterChip(
+                    GlassChip(
                         selected = selectedAlbumId == null,
                         onClick = { onSelectAlbum(null) },
-                        label = { Text("All Albums") },
-                        shape = RoundedCornerShape(20.dp),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selectedAlbumId == null,
-                            borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                        ),
+                        label = "All Albums",
                     )
                     albums.forEach { album ->
-                        FilterChip(
+                        GlassChip(
                             selected = selectedAlbumId == album.id,
                             onClick = {
                                 onSelectAlbum(if (selectedAlbumId == album.id) null else album.id)
                             },
-                            label = { Text(album.name, maxLines = 1) },
-                            shape = RoundedCornerShape(20.dp),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selectedAlbumId == album.id,
-                                borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                            ),
+                            label = album.name,
                         )
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             Row(
                 modifier = Modifier
@@ -413,34 +377,22 @@ fun InteractiveSearchModal(
                     ResolutionFilter.QHD_2K,
                     ResolutionFilter.FULL_HD,
                 ).forEach { filter ->
-                    FilterChip(
+                    GlassChip(
                         selected = selectedResolutionFilter == filter,
                         onClick = { onSelectResolutionFilter(filter) },
-                        label = { Text(filter.label) },
-                        shape = RoundedCornerShape(20.dp),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selectedResolutionFilter == filter,
-                            borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                        ),
+                        label = filter.label,
                     )
                 }
 
                 // Quick mood/keyword suggestions
                 listOf("AMOLED", "Dark", "Minimal", "Nature", "Space").forEach { tag ->
                     val isTagActive = query.equals(tag, ignoreCase = true)
-                    FilterChip(
+                    GlassChip(
                         selected = isTagActive,
                         onClick = {
                             if (isTagActive) onClearQuery() else onQueryChange(tag)
                         },
-                        label = { Text(tag) },
-                        shape = RoundedCornerShape(20.dp),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = isTagActive,
-                            borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-                        ),
+                        label = tag,
                     )
                 }
             }
@@ -457,21 +409,7 @@ fun InteractiveSearchModal(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Surface(
-                        modifier = Modifier.size(64.dp),
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.SearchOff,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(28.dp),
-                            )
-                        }
-                    }
+                    FrostedIcon(Icons.Rounded.SearchOff)
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(
                         text = "No matching wallpapers",
@@ -509,58 +447,11 @@ fun InteractiveSearchModal(
                             },
                             onToggleFavorite = { onToggleFavorite(wallpaper.id) },
                             onExpiredLink = onExpiredLink,
+                            modifier = Modifier.animateItem(placementSpec = Motion.screen),
                         )
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun OrientationCountPill(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer
-        },
-        contentColor = if (selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (selected) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
-            },
-        ),
-        modifier = Modifier.clickable(onClick = onClick),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(15.dp),
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-            )
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.dipti.ariwall
 
 import android.app.Application
+import com.dipti.ariwall.data.sync.AutoRotateScheduler
 import com.dipti.ariwall.di.AppContainer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +19,11 @@ class AriWallApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // Re-arms the rotation alarm and catches up on a change that was missed while, for
+        // example, the system had force-stopped the app.
+        appScope.launch {
+            AutoRotateScheduler.sync(this@AriWallApplication, container.userPreferencesRepository)
+        }
         appScope.launch {
             container.userPreferencesRepository.settingsFlow
                 .map { it.dohEnabled }

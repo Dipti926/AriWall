@@ -1,6 +1,7 @@
 package com.dipti.ariwall.ui.components
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -16,7 +17,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,11 +25,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dipti.ariwall.domain.model.WallpaperAlbum
+import com.dipti.ariwall.ui.glass.GlassStroke
+import com.dipti.ariwall.ui.glass.frosted
+import com.dipti.ariwall.ui.glass.springPress
 
 @Composable
 fun SourceSwitcherPill(
@@ -48,30 +52,19 @@ fun SourceSwitcherPill(
     val totalCount = remember(albums) { albums.sumOf { it.itemCount } }
 
     Box(modifier = modifier) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = if (selectedAlbum != null) {
-                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f)
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh
-            },
-            contentColor = if (selectedAlbum != null) {
-                MaterialTheme.colorScheme.onSecondaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
-            border = BorderStroke(
-                width = 1.dp,
-                color = if (selectedAlbum != null) {
-                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
-                } else {
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+        val interactionSource = remember { MutableInteractionSource() }
+        Box(
+            modifier = Modifier
+                .springPress(interactionSource)
+                .frosted(
+                    shape = RoundedCornerShape(50),
+                    tint = if (selectedAlbum != null) MaterialTheme.colorScheme.secondary else Color.White,
+                    strength = if (selectedAlbum != null) 2f else 1f,
+                )
+                .clickable(interactionSource = interactionSource, indication = null) {
+                    haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    expanded = true
                 },
-            ),
-            onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                expanded = true
-            },
         ) {
             Row(
                 modifier = Modifier
@@ -83,10 +76,12 @@ fun SourceSwitcherPill(
                 Icon(
                     imageVector = Icons.Rounded.Collections,
                     contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(15.dp),
                 )
                 Text(
                     text = activeLabel,
+                    color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -95,6 +90,7 @@ fun SourceSwitcherPill(
                 Icon(
                     imageVector = Icons.Rounded.ArrowDropDown,
                     contentDescription = "Switch source album",
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -104,7 +100,8 @@ fun SourceSwitcherPill(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             shape = RoundedCornerShape(24.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+            border = GlassStroke,
         ) {
             DropdownMenuItem(
                 text = {
@@ -126,7 +123,7 @@ fun SourceSwitcherPill(
                 },
                 onClick = {
                     expanded = false
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                     onSelectAlbum(null)
                 },
             )
@@ -154,7 +151,7 @@ fun SourceSwitcherPill(
                     },
                     onClick = {
                         expanded = false
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         onSelectAlbum(album.id)
                     },
                 )

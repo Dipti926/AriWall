@@ -41,20 +41,25 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
@@ -75,6 +80,12 @@ import com.dipti.ariwall.ui.components.SourceSelectorChipRow
 import com.dipti.ariwall.ui.components.SourceSwitcherPill
 import com.dipti.ariwall.ui.components.WallpaperCard
 import com.dipti.ariwall.ui.components.rememberAdaptiveColumnCount
+import com.dipti.ariwall.ui.glass.FrostedIcon
+import com.dipti.ariwall.ui.glass.FrostedPanel
+import com.dipti.ariwall.ui.glass.GlassSnackbarHost
+import com.dipti.ariwall.ui.theme.Motion
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 
@@ -105,11 +116,22 @@ fun HomeScreen(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val backdrop = rememberHazeState()
     val gridState = rememberLazyStaggeredGridState()
     val snackbarHostState = remember { SnackbarHostState() }
     val pagingItems = pagedWallpapersFlow.collectAsLazyPagingItems()
     val isPagingInitialLoading = pagingItems.loadState.refresh is LoadState.Loading && pagingItems.itemCount == 0
     val isPagingRefreshing = uiState.isRefreshing || (pagingItems.loadState.refresh is LoadState.Loading && pagingItems.itemCount > 0)
+
+    // Tick once when the pull is far enough to refresh, so it can be felt without looking.
+    val pullState = rememberPullToRefreshState()
+    val haptics = LocalHapticFeedback.current
+    val isPullArmed by remember { derivedStateOf { pullState.distanceFraction >= 1f } }
+    LaunchedEffect(isPullArmed) {
+        if (isPullArmed && !isPagingRefreshing) {
+            haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+        }
+    }
 
     LaunchedEffect(autoSyncEvents) {
         autoSyncEvents.collect { event ->
@@ -137,8 +159,9 @@ fun HomeScreen(
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = Color.Transparent,
         snackbarHost = {
-            SnackbarHost(
+            GlassSnackbarHost(
                 hostState = snackbarHostState,
+                backdrop = backdrop,
                 modifier = Modifier.padding(bottom = 92.dp),
             )
         },
@@ -147,6 +170,7 @@ fun HomeScreen(
                 title = "AriWall",
                 countLabel = countBadge,
                 scrollBehavior = scrollBehavior,
+                backdrop = backdrop,
                 isSyncing = isPagingRefreshing,
                 onRefreshClick = {
                     onRefresh()
@@ -165,19 +189,31 @@ fun HomeScreen(
                 onRefresh()
                 pagingItems.refresh()
             },
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+            modifier = Modifier.fillMaxSize(),
+            state = pullState,
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = pullState,
+                    isRefreshing = isPagingRefreshing,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = innerPadding.calculateTopPadding()),
+                )
+            },
         ) {
             val columns = rememberAdaptiveColumnCount()
             LazyVerticalStaggeredGrid(
                 columns = StaggeredGridCells.Fixed(columns),
                 state = gridState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeSource(backdrop),
                 contentPadding = PaddingValues(
                     start = 14.dp,
                     end = 14.dp,
-                    top = 4.dp,
+                    top = innerPadding.calculateTopPadding() + 4.dp,
                     bottom = 116.dp,
                 ),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -325,6 +361,7 @@ fun HomeScreen(
                                 onThumbnailCached = { key -> onThumbnailCached(wallpaper, key) },
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = animatedVisibilityScope,
+                                modifier = Modifier.animateItem(placementSpec = Motion.screen),
                             )
                         }
 
@@ -375,13 +412,11 @@ private fun SourceWarningBanner(
     message: String,
     onRetry: () -> Unit,
 ) {
-    Surface(
+    FrostedPanel(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+        shape = RoundedCornerShape(20.dp),
     ) {
         Row(
             modifier = Modifier
@@ -489,21 +524,7 @@ private fun EmptyAlbumState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Surface(
-            modifier = Modifier.size(72.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = if (hasActiveFilters) Icons.Rounded.SearchOff else Icons.Rounded.Wallpaper,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(34.dp),
-                )
-            }
-        }
+        FrostedIcon(if (hasActiveFilters) Icons.Rounded.SearchOff else Icons.Rounded.Wallpaper)
         Spacer(modifier = Modifier.height(18.dp))
         Text(
             text = if (hasCachedTotal || hasActiveFilters) {

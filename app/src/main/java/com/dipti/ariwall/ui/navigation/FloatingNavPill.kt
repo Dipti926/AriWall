@@ -1,10 +1,12 @@
 package com.dipti.ariwall.ui.navigation
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.animateRectAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,21 +29,33 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.dipti.ariwall.ui.glass.frosted
+import com.dipti.ariwall.ui.glass.glass
+import com.dipti.ariwall.ui.glass.springPress
+import com.dipti.ariwall.ui.theme.Motion
+import kotlin.math.roundToInt
 
 enum class AriWallTab(
     val route: String,
@@ -82,7 +97,17 @@ fun FloatingNavPill(
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
-    val pillShape = RoundedCornerShape(32.dp)
+    val density = LocalDensity.current
+    val pillShape = RoundedCornerShape(50)
+    val tabBounds = remember { mutableStateMapOf<AriWallTab, Rect>() }
+
+    // The highlight is one shape that travels between tabs and stretches to fit each of them.
+    val selectedBounds = AriWallTab.entries.firstOrNull { it.route == currentRoute }?.let { tabBounds[it] }
+    val highlight by animateRectAsState(
+        targetValue = selectedBounds ?: Rect.Zero,
+        animationSpec = Motion.glide(),
+        label = "navHighlight",
+    )
 
     Box(
         modifier = modifier
@@ -90,76 +115,56 @@ fun FloatingNavPill(
             .padding(horizontal = 12.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
-            modifier = Modifier.shadow(
-                elevation = 16.dp,
-                shape = pillShape,
-                ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                spotColor = Color.Black.copy(alpha = 0.65f),
-            ),
-            shape = pillShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f),
-            border = BorderStroke(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f),
-            ),
-            tonalElevation = 8.dp,
+        Box(
+            modifier = Modifier
+                .shadow(elevation = 18.dp, shape = pillShape, clip = false, spotColor = Color.Black)
+                .glass(pillShape)
+                .padding(6.dp),
         ) {
+            if (selectedBounds != null) {
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(highlight.left.roundToInt(), highlight.top.roundToInt()) }
+                        .size(
+                            width = with(density) { highlight.width.coerceAtLeast(0f).toDp() },
+                            height = with(density) { highlight.height.coerceAtLeast(0f).toDp() },
+                        )
+                        .frosted(pillShape, tint = MaterialTheme.colorScheme.primary, strength = 3.2f),
+                )
+            }
             Row(
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AriWallTab.entries.forEach { tab ->
                     val isSelected = currentRoute == tab.route
-                    val containerColor by animateColorAsState(
-                        targetValue = if (isSelected) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            Color.Transparent
-                        },
-                        label = "navBg",
-                    )
+                    val interactionSource = remember { MutableInteractionSource() }
                     val contentColor by animateColorAsState(
                         targetValue = if (isSelected) {
                             MaterialTheme.colorScheme.onPrimaryContainer
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
                         },
-                        label = "navFg",
-                    )
-                    val scale by animateFloatAsState(
-                        targetValue = if (isSelected) 1f else 0.95f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMedium,
-                        ),
-                        label = "navScale",
+                        label = "navContent",
                     )
 
                     Row(
                         modifier = Modifier
-                            .graphicsLayer {
-                                scaleX = scale
-                                scaleY = scale
-                            }
-                            .clip(RoundedCornerShape(26.dp))
-                            .background(containerColor)
+                            .onPlaced { tabBounds[tab] = it.boundsInParent() }
+                            .springPress(interactionSource, pressedScale = 0.9f)
+                            .semantics { selected = isSelected }
                             .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
+                                interactionSource = interactionSource,
                                 indication = null,
+                                role = Role.Tab,
                                 onClick = {
                                     if (!isSelected) {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                         onSelectTab(tab)
                                     }
                                 },
                             )
-                            .padding(
-                                horizontal = if (isSelected) 13.dp else 11.dp,
-                                vertical = 10.dp,
-                            ),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            .padding(horizontal = 13.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box {
@@ -167,7 +172,7 @@ fun FloatingNavPill(
                                 imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
                                 contentDescription = tab.label,
                                 tint = contentColor,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(21.dp),
                             )
                             if (tab == AriWallTab.FAVORITES && favoritesCount > 0 && !isSelected) {
                                 Box(
@@ -179,12 +184,18 @@ fun FloatingNavPill(
                                 )
                             }
                         }
-                        if (isSelected) {
+                        AnimatedVisibility(
+                            visible = isSelected,
+                            enter = fadeIn() + expandHorizontally(Motion.glide()),
+                            exit = fadeOut() + shrinkHorizontally(Motion.glide()),
+                        ) {
                             Text(
                                 text = tab.label,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = contentColor,
                                 maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(start = 7.dp),
                             )
                         }
                     }

@@ -1,6 +1,7 @@
 package com.dipti.ariwall.ui.settings
 
 import android.content.Context
+import android.os.PowerManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -9,8 +10,11 @@ import com.dipti.ariwall.data.local.UserPreferencesRepository
 import com.dipti.ariwall.data.remote.AppReleaseInfo
 import com.dipti.ariwall.data.remote.GitHubUpdateChecker
 import com.dipti.ariwall.data.sync.AutoRotateScheduler
+import com.dipti.ariwall.data.sync.WallpaperRotationEngine
+import com.dipti.ariwall.data.taste.TasteRepository
 import com.dipti.ariwall.domain.model.AutoRotateSource
 import com.dipti.ariwall.domain.model.OriginalImageInfo
+import com.dipti.ariwall.domain.model.RotationSchedule
 import com.dipti.ariwall.domain.model.UserSettings
 import com.dipti.ariwall.domain.model.WallpaperAlbum
 import com.dipti.ariwall.domain.model.WallpaperSource
@@ -18,12 +22,14 @@ import com.dipti.ariwall.domain.model.WallpaperTarget
 import com.dipti.ariwall.domain.repository.WallpaperRepository
 import com.dipti.ariwall.domain.usecase.ClearCacheUseCase
 import com.dipti.ariwall.domain.usecase.SyncAlbumUseCase
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class SettingsUiState(
     val albums: List<WallpaperAlbum> = emptyList(),
@@ -40,12 +46,17 @@ data class SettingsUiState(
     val wallhavenApiKey: String = "",
     val githubToken: String = "",
     val autoRotateEnabled: Boolean = false,
-    val autoRotateIntervalHours: Int = UserSettings.DEFAULT_AUTO_ROTATE_INTERVAL_HOURS,
+    val autoRotateIntervalMinutes: Int = UserSettings.DEFAULT_AUTO_ROTATE_INTERVAL_MINUTES,
     val autoRotateTarget: WallpaperTarget = WallpaperTarget.BOTH,
     val autoRotateSource: AutoRotateSource = AutoRotateSource.ALL_ALBUMS,
     val autoRotateSourceId: String? = null,
     val autoRotateAllowMetered: Boolean = false,
     val autoRotateLastRotatedAtMs: Long? = null,
+    val autoRotateNextDueAtMs: Long? = null,
+    val learnTasteEnabled: Boolean = true,
+    val learnedLikes: List<String> = emptyList(),
+    val hasLearnedTaste: Boolean = false,
+    val isBatteryUnrestricted: Boolean = true,
     val diskCacheBytes: Long = 0L,
     val isSyncing: Boolean = false,
     val isAddingAlbum: Boolean = false,
@@ -67,6 +78,8 @@ class SettingsViewModel(
     private val syncAlbumUseCase: SyncAlbumUseCase,
     private val clearCacheUseCase: ClearCacheUseCase,
     private val gitHubUpdateChecker: GitHubUpdateChecker,
+    private val tasteRepository: TasteRepository,
+    private val rotationEngine: WallpaperRotationEngine,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -78,9 +91,9 @@ class SettingsViewModel(
             combine(
                 preferencesRepository.settingsFlow,
                 wallpaperRepository.observeAlbums(),
-                wallpaperRepository.observeEnabledWallpapers(),
-            ) { settings, albums, enabledWallpapers ->
-                Triple(settings, albums, enabledWallpapers.distinctBy { it.baseUrl }.size)
+                wallpaperRepository.observeEnabledCount(),
+            ) { settings, albums, enabledCount ->
+                Triple(settings, albums, enabledCount)
             }.collect { (settings, albums, enabledCount) ->
                 _uiState.update { current ->
                     current.copy(
@@ -98,17 +111,37 @@ class SettingsViewModel(
                         wallhavenApiKey = settings.wallhavenApiKey,
                         githubToken = settings.githubToken,
                         autoRotateEnabled = settings.autoRotateEnabled,
-                        autoRotateIntervalHours = settings.autoRotateIntervalHours,
+                        autoRotateIntervalMinutes = settings.autoRotateIntervalMinutes,
                         autoRotateTarget = settings.autoRotateTarget,
                         autoRotateSource = settings.autoRotateSource,
                         autoRotateSourceId = settings.autoRotateSourceId,
                         autoRotateAllowMetered = settings.autoRotateAllowMetered,
                         autoRotateLastRotatedAtMs = settings.autoRotateLastRotatedAtMs,
+                        autoRotateNextDueAtMs = settings.autoRotateNextDueAtMs,
+                        learnTasteEnabled = settings.learnTasteEnabled,
                     )
                 }
             }
         }
+        viewModelScope.launch {
+            tasteRepository.observeProfile().collect { profile ->
+                _uiState.update {
+                    it.copy(learnedLikes = profile.topLikes(limit = 4), hasLearnedTaste = !profile.isEmpty)
+                }
+            }
+        }
+        onScreenVisible()
+    }
+
+    fun onScreenVisible() {
         refreshCacheSize()
+        val powerManager = appContext.getSystemService(PowerManager::class.java)
+        _uiState.update {
+            it.copy(
+                isBatteryUnrestricted =
+                    powerManager?.isIgnoringBatteryOptimizations(appContext.packageName) ?: true,
+            )
+        }
     }
 
     fun refreshAllAlbums() {
@@ -291,30 +324,43 @@ class SettingsViewModel(
 
     fun toggleAutoRotate(enabled: Boolean) {
         viewModelScope.launch {
+            if (enabled) restartRotationInterval(_uiState.value.autoRotateIntervalMinutes)
             preferencesRepository.updateAutoRotateEnabled(enabled)
-            val s = _uiState.value
-            AutoRotateScheduler.syncSchedule(
-                context = appContext,
-                enabled = enabled,
-                intervalHours = s.autoRotateIntervalHours,
-                allowMetered = s.autoRotateAllowMetered,
-            )
+            AutoRotateScheduler.sync(appContext, preferencesRepository)
         }
     }
 
-    fun setAutoRotateIntervalHours(hours: Int) {
-        val safeHours = hours.coerceIn(1, 168)
+    fun setAutoRotateIntervalMinutes(minutes: Int) {
         viewModelScope.launch {
-            preferencesRepository.updateAutoRotateIntervalHours(safeHours)
-            val s = _uiState.value
-            if (s.autoRotateEnabled) {
-                AutoRotateScheduler.syncSchedule(
-                    context = appContext,
-                    enabled = true,
-                    intervalHours = safeHours,
-                    allowMetered = s.autoRotateAllowMetered,
-                )
-            }
+            preferencesRepository.updateAutoRotateIntervalMinutes(minutes)
+            restartRotationInterval(minutes)
+            AutoRotateScheduler.sync(appContext, preferencesRepository)
+        }
+    }
+
+    private suspend fun restartRotationInterval(minutes: Int) {
+        preferencesRepository.updateAutoRotateNextDueAt(
+            System.currentTimeMillis() + RotationSchedule.intervalMs(minutes)
+        )
+    }
+
+    fun toggleLearnTaste(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.updateLearnTasteEnabled(enabled) }
+    }
+
+    fun resetTaste() {
+        viewModelScope.launch {
+            tasteRepository.reset()
+            refillRotationQueue()
+        }
+    }
+
+    /** Upcoming wallpapers were chosen under the old settings, so pick new ones. */
+    private suspend fun refillRotationQueue() {
+        withContext(Dispatchers.IO) { rotationEngine.discardQueue() }
+        val settings = preferencesRepository.getCurrentSettings()
+        if (settings.autoRotateEnabled) {
+            AutoRotateScheduler.enqueuePrefetch(appContext, settings.autoRotateAllowMetered, replace = true)
         }
     }
 
@@ -327,20 +373,15 @@ class SettingsViewModel(
     fun setAutoRotateSource(source: AutoRotateSource, sourceId: String? = null) {
         viewModelScope.launch {
             preferencesRepository.updateAutoRotateSource(source, sourceId)
+            refillRotationQueue()
         }
     }
 
     fun toggleAutoRotateAllowMetered(allow: Boolean) {
         viewModelScope.launch {
             preferencesRepository.updateAutoRotateAllowMetered(allow)
-            val s = _uiState.value
-            if (s.autoRotateEnabled) {
-                AutoRotateScheduler.syncSchedule(
-                    context = appContext,
-                    enabled = true,
-                    intervalHours = s.autoRotateIntervalHours,
-                    allowMetered = allow,
-                )
+            if (_uiState.value.autoRotateEnabled) {
+                AutoRotateScheduler.enqueuePrefetch(appContext, allow, replace = true)
             }
         }
     }
@@ -349,7 +390,7 @@ class SettingsViewModel(
         AutoRotateScheduler.rotateNow(appContext)
         _uiState.update {
             it.copy(
-                statusMessage = "Auto-rotate triggered in background.",
+                statusMessage = "Changing wallpaper…",
                 isStatusError = false,
             )
         }
@@ -432,6 +473,8 @@ class SettingsViewModel(
         private val syncAlbumUseCase: SyncAlbumUseCase,
         private val clearCacheUseCase: ClearCacheUseCase,
         private val gitHubUpdateChecker: GitHubUpdateChecker,
+    private val tasteRepository: TasteRepository,
+    private val rotationEngine: WallpaperRotationEngine,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -442,6 +485,8 @@ class SettingsViewModel(
                 syncAlbumUseCase = syncAlbumUseCase,
                 clearCacheUseCase = clearCacheUseCase,
                 gitHubUpdateChecker = gitHubUpdateChecker,
+                tasteRepository = tasteRepository,
+                rotationEngine = rotationEngine,
             ) as T
         }
     }

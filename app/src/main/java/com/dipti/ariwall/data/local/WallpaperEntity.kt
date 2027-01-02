@@ -3,9 +3,12 @@ package com.dipti.ariwall.data.local
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.dipti.ariwall.domain.model.VisualAnalysis
 import com.dipti.ariwall.domain.model.Wallpaper
 import com.dipti.ariwall.domain.model.WallpaperAlbum
+import com.dipti.ariwall.domain.model.WallpaperCategorizer
 import com.dipti.ariwall.domain.model.WallpaperSource
+import com.dipti.ariwall.domain.model.computeResolutionLabel
 
 @Entity(tableName = "wallpapers")
 data class WallpaperEntity(
@@ -100,3 +103,35 @@ fun Wallpaper.toEntity(): WallpaperEntity = WallpaperEntity(
     dominantColorHex = dominantColorHex,
     folderCategory = folderCategory,
 )
+
+/** Fills the gaps in a freshly fetched row with what an [existing] row already knows. */
+internal fun WallpaperEntity.withMeasurementsFrom(existing: WallpaperEntity): WallpaperEntity = copy(
+    width = if (width > 0) width else existing.width,
+    height = if (height > 0) height else existing.height,
+    darknessScore = if (darknessScore >= 0f) darknessScore else existing.darknessScore,
+    dominantColorHex = dominantColorHex ?: existing.dominantColorHex,
+).retagged()
+
+internal fun WallpaperEntity.withAnalysis(analysis: VisualAnalysis): WallpaperEntity = copy(
+    width = if (width > 0) width else analysis.width,
+    height = if (height > 0) height else analysis.height,
+    darknessScore = analysis.darknessScore.coerceIn(0f, 1f),
+    dominantColorHex = dominantColorHex ?: analysis.dominantColorHex,
+).retagged()
+
+private fun WallpaperEntity.retagged(): WallpaperEntity {
+    val label = resolutionLabel.ifBlank { computeResolutionLabel(width, height) }
+    return copy(
+        resolutionLabel = label,
+        categoryTags = WallpaperCategorizer.encodeTags(
+            WallpaperCategorizer.classify(
+                title = listOfNotNull(title, folderCategory).joinToString(" "),
+                albumName = albumName,
+                width = width,
+                height = height,
+                resolutionLabel = label,
+                darknessScore = darknessScore,
+            )
+        ),
+    )
+}

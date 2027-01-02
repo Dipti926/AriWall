@@ -12,5 +12,7 @@ data class SourceQueryFilter(
     val fourKOnly: Boolean = false,
     val orientation: OrientationMode = OrientationMode.ALL,
     val categoryTag: String? = null,
+    val albumId: String? = null,
+    val sortRecentFirst: Boolean = false,
     val forceRefresh: Boolean = false,
 )

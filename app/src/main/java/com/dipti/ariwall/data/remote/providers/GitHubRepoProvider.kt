@@ -82,6 +82,8 @@ class GitHubRepoProvider(
                 }
 
                 matchesQuery && matchesCategory && matchesOrientation
+            }.let { matches ->
+                if (filter.orientation == OrientationMode.LANDSCAPE) matches else matches.sortedBy(::phoneHintRank)
             }
 
             val fromIndex = ((page - 1) * pageSize).coerceAtLeast(0)
@@ -212,6 +214,19 @@ class GitHubRepoProvider(
     }
 
     companion object {
+        private val PHONE_HINTS = listOf("mobile", "phone", "portrait", "vertical", "amoled")
+        private val DESKTOP_HINTS = listOf("desktop", "ultrawide", "widescreen", "landscape")
+
+        /** The tree API has no image sizes, so folder and file names are the only clue up front. */
+        internal fun phoneHintRank(entry: GitHubTreeImageEntry): Int {
+            val path = entry.path.lowercase(Locale.ROOT)
+            return when {
+                PHONE_HINTS.any { it in path } -> 0
+                DESKTOP_HINTS.any { it in path } -> 2
+                else -> 1
+            }
+        }
+
         const val CACHE_TTL_MS = 24L * 60L * 60L * 1000L
 
         private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")

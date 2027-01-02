@@ -20,6 +20,8 @@ class WallhavenProvider(
 
     override val source: WallpaperSource = WallpaperSource.WALLHAVEN
 
+    override val supportsOrientationQuery: Boolean = true
+
     override fun isReady(config: ProviderConfig): Boolean = config.isSourceEnabled(source)
 
     override suspend fun fetchPage(
@@ -42,13 +44,16 @@ class WallhavenProvider(
 
             if (queryText.isNotBlank()) {
                 urlBuilder.addQueryParameter("q", queryText)
+            } else {
+                // The default one-month toplist only holds a few dozen portrait wallpapers.
+                urlBuilder.addQueryParameter("topRange", "1y")
             }
             if (filter.fourKOnly) {
                 urlBuilder.addQueryParameter("atleast", "3840x2160")
             }
             when (filter.orientation) {
-                OrientationMode.PORTRAIT -> urlBuilder.addQueryParameter("ratios", "9x16,10x16,9x18")
-                OrientationMode.LANDSCAPE -> urlBuilder.addQueryParameter("ratios", "16x9,16x10,21x9")
+                OrientationMode.PORTRAIT -> urlBuilder.addQueryParameter("ratios", "portrait")
+                OrientationMode.LANDSCAPE -> urlBuilder.addQueryParameter("ratios", "landscape")
                 OrientationMode.ALL -> Unit
             }
 

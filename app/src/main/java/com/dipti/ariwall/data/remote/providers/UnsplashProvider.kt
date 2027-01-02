@@ -21,6 +21,8 @@ class UnsplashProvider(
 
     override val source: WallpaperSource = WallpaperSource.UNSPLASH
 
+    override val supportsOrientationQuery: Boolean = true
+
     override fun isReady(config: ProviderConfig): Boolean =
         config.isSourceEnabled(source) && config.unsplashAccessKey.isNotBlank()
 
@@ -39,7 +41,10 @@ class UnsplashProvider(
             val queryText = listOfNotNull(
                 filter.searchQuery.trim().takeIf { it.isNotEmpty() },
                 filter.categoryTag?.trim()?.takeIf { it.isNotEmpty() },
-            ).joinToString(" ")
+            ).joinToString(" ").ifBlank {
+                // Only the search endpoint understands orientation.
+                if (filter.orientation == OrientationMode.ALL) "" else "wallpaper"
+            }
 
             val isSearch = queryText.isNotBlank()
             val endpoint = if (isSearch) "https://api.unsplash.com/search/photos" else "https://api.unsplash.com/photos"

@@ -41,6 +41,9 @@ interface WallpaperAlbumDao {
     @Query("UPDATE wallpaper_albums SET last_synced_at_ms = :syncedAtMs, item_count = :itemCount, last_error = NULL WHERE id = :id")
     suspend fun updateSyncSuccess(id: String, syncedAtMs: Long, itemCount: Int)
 
+    @Query("UPDATE wallpaper_albums SET last_full_sync_at_ms = :syncedAtMs WHERE id = :id")
+    suspend fun updateFullSync(id: String, syncedAtMs: Long)
+
     @Query("UPDATE wallpaper_albums SET last_error = :error WHERE id = :id")
     suspend fun updateSyncError(id: String, error: String?)
 

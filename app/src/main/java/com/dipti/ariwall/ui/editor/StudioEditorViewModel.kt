@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.dipti.ariwall.data.cache.OriginalImageCache
+import com.dipti.ariwall.data.taste.WallpaperFeedback
 import com.dipti.ariwall.domain.model.OriginalImageInfo
 import com.dipti.ariwall.domain.model.Wallpaper
 import com.dipti.ariwall.domain.model.WallpaperTarget
@@ -12,6 +13,8 @@ import com.dipti.ariwall.domain.repository.WallpaperRepository
 import com.dipti.ariwall.domain.usecase.ApplyWallpaperUseCase
 import com.dipti.ariwall.domain.usecase.DownloadWallpaperUseCase
 import com.dipti.ariwall.domain.usecase.ShareWallpaperUseCase
+import com.dipti.ariwall.ui.preview.MessageTone
+import java.io.File
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -20,16 +23,16 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.File
 
 sealed interface StudioEditorEvent {
     data class ShowMessage(
         val message: String,
+        val tone: MessageTone = MessageTone.NEUTRAL,
         val actionLabel: String? = null,
         val galleryUriString: String? = null,
     ) : StudioEditorEvent
 
-    data class LaunchShareIntent(val intent: Intent) : StudioEditorEvent
+    data class LaunchIntent(val intent: Intent) : StudioEditorEvent
 }
 
 data class StudioEditorUiState(
@@ -52,6 +55,7 @@ class StudioEditorViewModel(
     private val applyWallpaperUseCase: ApplyWallpaperUseCase,
     private val downloadWallpaperUseCase: DownloadWallpaperUseCase,
     private val shareWallpaperUseCase: ShareWallpaperUseCase,
+    private val wallpaperFeedback: WallpaperFeedback,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(StudioEditorUiState())
@@ -161,7 +165,7 @@ class StudioEditorViewModel(
                     _uiState.update {
                         it.copy(isProcessing = false, processingLabel = null, applyingTarget = null)
                     }
-                    _events.emit(StudioEditorEvent.ShowMessage(err.message ?: "Failed to render edits."))
+                    _events.emit(StudioEditorEvent.ShowMessage(err.message ?: "Failed to render edits.", MessageTone.ERROR))
                 }
                 .onSuccess { readyFile ->
                     applyWallpaperUseCase(readyFile, target)
@@ -174,13 +178,14 @@ class StudioEditorViewModel(
                                     showSetSheet = false,
                                 )
                             }
-                            _events.emit(StudioEditorEvent.ShowMessage("Edited wallpaper set on ${target.label}!"))
+                            _events.emit(StudioEditorEvent.ShowMessage("Edited wallpaper set on ${target.label}!", MessageTone.SUCCESS))
+                            _uiState.value.wallpaper?.let { wallpaperFeedback.onSetManually(it) }
                         }
                         .onFailure { err ->
                             _uiState.update {
                                 it.copy(isProcessing = false, processingLabel = null, applyingTarget = null)
                             }
-                            _events.emit(StudioEditorEvent.ShowMessage(err.message ?: "Failed to apply wallpaper."))
+                            _events.emit(StudioEditorEvent.ShowMessage(err.message ?: "Failed to apply wallpaper.", MessageTone.ERROR))
                         }
                 }
         }
@@ -204,16 +209,18 @@ class StudioEditorViewModel(
             fileResult
                 .onFailure { err ->
                     _uiState.update { it.copy(isProcessing = false, processingLabel = null) }
-                    _events.emit(StudioEditorEvent.ShowMessage(err.message ?: "Failed to render edits."))
+                    _events.emit(StudioEditorEvent.ShowMessage(err.message ?: "Failed to render edits.", MessageTone.ERROR))
                 }
                 .onSuccess { readyFile ->
                     val suffix = if (params.isModified) "${wallpaper.id}_edit" else wallpaper.id
                     downloadWallpaperUseCase(readyFile, suffix, info.mimeType)
                         .onSuccess { savedUri ->
                             _uiState.update { it.copy(isProcessing = false, processingLabel = null) }
+                            viewModelScope.launch { wallpaperFeedback.onDownloaded(wallpaper) }
                             _events.emit(
                                 StudioEditorEvent.ShowMessage(
                                     message = "Saved to Pictures/AlbumWalls",
+                                    tone = MessageTone.SUCCESS,
                                     actionLabel = "Open",
                                     galleryUriString = savedUri,
                                 )
@@ -221,13 +228,29 @@ class StudioEditorViewModel(
                         }
                         .onFailure { err ->
                             _uiState.update { it.copy(isProcessing = false, processingLabel = null) }
-                            _events.emit(StudioEditorEvent.ShowMessage(err.message ?: "Download failed."))
+                            _events.emit(StudioEditorEvent.ShowMessage(err.message ?: "Download failed.", MessageTone.ERROR))
                         }
                 }
         }
     }
 
-    fun shareEdited() {
+    fun shareEdited() = exportTo(
+        prepare = shareWallpaperUseCase::invoke,
+        onLaunched = { wallpaperFeedback.onShared(it) },
+    )
+
+    fun setEditedWithAnotherApp() = exportTo(
+        prepare = shareWallpaperUseCase::setWithAnotherApp,
+        onLaunched = { wallpaper ->
+            _uiState.update { it.copy(showSetSheet = false) }
+            wallpaperFeedback.onSetManually(wallpaper)
+        },
+    )
+
+    private fun exportTo(
+        prepare: suspend (File, String, String) -> Result<Intent>,
+        onLaunched: suspend (Wallpaper) -> Unit,
+    ) {
         val info = _uiState.value.originalInfo ?: return
         val wallpaper = _uiState.value.wallpaper ?: return
         val params = _uiState.value.params
@@ -245,18 +268,19 @@ class StudioEditorViewModel(
             fileResult
                 .onFailure { err ->
                     _uiState.update { it.copy(isProcessing = false, processingLabel = null) }
-                    _events.emit(StudioEditorEvent.ShowMessage(err.message ?: "Failed to render edits."))
+                    _events.emit(StudioEditorEvent.ShowMessage(err.message ?: "Failed to render edits.", MessageTone.ERROR))
                 }
                 .onSuccess { readyFile ->
                     val suffix = if (params.isModified) "${wallpaper.id}_edit" else wallpaper.id
-                    shareWallpaperUseCase(readyFile, suffix, info.mimeType)
+                    prepare(readyFile, suffix, info.mimeType)
                         .onSuccess { intent ->
                             _uiState.update { it.copy(isProcessing = false, processingLabel = null) }
-                            _events.emit(StudioEditorEvent.LaunchShareIntent(intent))
+                            _events.emit(StudioEditorEvent.LaunchIntent(intent))
+                            onLaunched(wallpaper)
                         }
                         .onFailure { err ->
                             _uiState.update { it.copy(isProcessing = false, processingLabel = null) }
-                            _events.emit(StudioEditorEvent.ShowMessage(err.message ?: "Share failed."))
+                            _events.emit(StudioEditorEvent.ShowMessage(err.message ?: "Share failed.", MessageTone.ERROR))
                         }
                 }
         }
@@ -286,6 +310,7 @@ class StudioEditorViewModel(
         private val applyWallpaperUseCase: ApplyWallpaperUseCase,
         private val downloadWallpaperUseCase: DownloadWallpaperUseCase,
         private val shareWallpaperUseCase: ShareWallpaperUseCase,
+    private val wallpaperFeedback: WallpaperFeedback,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -297,6 +322,7 @@ class StudioEditorViewModel(
                 applyWallpaperUseCase = applyWallpaperUseCase,
                 downloadWallpaperUseCase = downloadWallpaperUseCase,
                 shareWallpaperUseCase = shareWallpaperUseCase,
+                wallpaperFeedback = wallpaperFeedback,
             ) as T
         }
     }

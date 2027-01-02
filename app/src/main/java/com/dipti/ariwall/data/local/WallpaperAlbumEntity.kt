@@ -23,6 +23,9 @@ data class WallpaperAlbumEntity(
     val itemCount: Int,
     @ColumnInfo(name = "last_error")
     val lastError: String?,
+    /** Last time every page of the album was read, as opposed to a quick check of its newest photos. */
+    @ColumnInfo(name = "last_full_sync_at_ms")
+    val lastFullSyncAtMs: Long? = null,
 )
 
 fun WallpaperAlbumEntity.toDomain(): WallpaperAlbum = WallpaperAlbum(

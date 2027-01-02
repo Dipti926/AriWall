@@ -19,9 +19,9 @@ import com.dipti.ariwall.domain.model.WallpaperAlbum
 import com.dipti.ariwall.domain.model.WallpaperSource
 import com.dipti.ariwall.domain.repository.WallpaperRepository
 import com.dipti.ariwall.domain.usecase.GetWallpapersUseCase
-import com.dipti.ariwall.domain.usecase.SyncAlbumUseCase
 import com.dipti.ariwall.domain.usecase.ToggleFavoriteUseCase
 import com.dipti.ariwall.domain.usecase.WallpaperQuery
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
@@ -30,7 +30,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -70,7 +73,6 @@ class HomeViewModel(
     private val preferencesRepository: UserPreferencesRepository,
     private val foregroundAutoSyncController: ForegroundAutoSyncController,
     private val getWallpapersUseCase: GetWallpapersUseCase,
-    private val syncAlbumUseCase: SyncAlbumUseCase,
     private val toggleFavoriteUseCase: ToggleFavoriteUseCase,
 ) : ViewModel() {
 
@@ -85,6 +87,7 @@ class HomeViewModel(
     private val isManualRefreshing = MutableStateFlow(false)
     private val errorMessage = MutableStateFlow<String?>(null)
     private val refreshTick = MutableStateFlow(0L)
+    private var handledRefreshTick = 0L
 
     private val enabledAlbums = wallpaperRepository.observeAlbums()
         .map { list -> list.filter { it.isEnabled } }
@@ -103,14 +106,25 @@ class HomeViewModel(
         debouncedSearchQuery,
         fourKOnly,
         orientationMode,
-        combine(refreshTick, enabledSourceIdsFlow) { tick, _ -> tick },
-    ) { source, query, fourK, orientation, tick ->
+        combine(
+            refreshTick,
+            enabledSourceIdsFlow.distinctUntilChanged(),
+            selectedAlbumIdFlow.distinctUntilChanged(),
+            sortRecentFirst,
+        ) { tick, _, albumId, recentFirst -> Triple(tick, albumId, recentFirst) },
+    ) { source, query, fourK, orientation, (tick, albumId, recentFirst) ->
+        // A refresh applies to the one feed it was requested for, not to every later filter change.
+        val isNewRefresh = tick > handledRefreshTick
+        handledRefreshTick = tick
         SourceQueryFilter(
             selectedSource = source,
             searchQuery = query,
             fourKOnly = fourK,
             orientation = orientation,
-            forceRefresh = tick > 0L,
+            // The album switcher is only on screen while browsing Google Photos.
+            albumId = albumId.takeIf { source == WallpaperSource.GOOGLE_PHOTOS },
+            sortRecentFirst = recentFirst,
+            forceRefresh = isNewRefresh,
         )
     }
 
@@ -140,7 +154,12 @@ class HomeViewModel(
         manual || autoState.isAutoSyncing
     }
 
-    private val searchWallpapersFlow = combine(
+    // Searching several thousand stored wallpapers is only worth doing while the search is open.
+    private val searchWallpapersFlow = isSearchExpanded.flatMapLatest { expanded ->
+        if (expanded) searchResultsFlow() else flowOf(emptyList())
+    }
+
+    private fun searchResultsFlow(): Flow<List<Wallpaper>> = combine(
         wallpaperRepository.observeWallpapers(),
         debouncedSearchQuery,
         selectedAlbumIdFlow,
@@ -154,12 +173,12 @@ class HomeViewModel(
                 albumId = albumId,
                 resolutionFilter = resolution,
                 sortRecentFirst = recentFirst,
+                portraitFirst = true,
             ),
         )
-    }
+    }.flowOn(Dispatchers.Default)
 
-    private val totalCountFlow = wallpaperRepository.observeWallpapers()
-        .map { items -> items.distinctBy { it.id }.size }
+    private val totalCountFlow = wallpaperRepository.observeTotalCount()
 
     private val filterSnapshotFlow = combine(
         selectedSource,
@@ -284,7 +303,8 @@ class HomeViewModel(
             isManualRefreshing.value = true
             errorMessage.value = null
             if (selectedSource.value == null || selectedSource.value == WallpaperSource.GOOGLE_PHOTOS) {
-                runCatching { syncAlbumUseCase() }
+                // Quick check for new photos; Settings offers a complete re-read.
+                runCatching { wallpaperRepository.syncIfDue(maxAgeMs = 0L) }
             }
             refreshTick.value = System.currentTimeMillis()
             isManualRefreshing.value = false
@@ -332,7 +352,6 @@ class HomeViewModel(
         private val preferencesRepository: UserPreferencesRepository,
         private val foregroundAutoSyncController: ForegroundAutoSyncController,
         private val getWallpapersUseCase: GetWallpapersUseCase,
-        private val syncAlbumUseCase: SyncAlbumUseCase,
         private val toggleFavoriteUseCase: ToggleFavoriteUseCase,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
@@ -343,7 +362,6 @@ class HomeViewModel(
                 preferencesRepository = preferencesRepository,
                 foregroundAutoSyncController = foregroundAutoSyncController,
                 getWallpapersUseCase = getWallpapersUseCase,
-                syncAlbumUseCase = syncAlbumUseCase,
                 toggleFavoriteUseCase = toggleFavoriteUseCase,
             ) as T
         }

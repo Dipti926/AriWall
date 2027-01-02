@@ -1,13 +1,8 @@
 package com.dipti.ariwall.ui.categories
 
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -42,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
@@ -62,6 +55,12 @@ import com.dipti.ariwall.domain.model.Wallpaper
 import com.dipti.ariwall.domain.model.WallpaperCategory
 import com.dipti.ariwall.ui.components.ExpressiveTopBar
 import com.dipti.ariwall.ui.components.SourceSwitcherPill
+import com.dipti.ariwall.ui.glass.FrostedIcon
+import com.dipti.ariwall.ui.glass.GlassStroke
+import com.dipti.ariwall.ui.glass.photoBadge
+import com.dipti.ariwall.ui.glass.springPress
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,6 +72,7 @@ fun CategoriesScreen(
     onThumbnailCached: (Wallpaper, String?) -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val backdrop = rememberHazeState()
 
     Scaffold(
         modifier = Modifier
@@ -84,6 +84,7 @@ fun CategoriesScreen(
                 title = "Categories",
                 countLabel = if (uiState.categories.isNotEmpty()) "${uiState.categories.size} groups" else null,
                 scrollBehavior = scrollBehavior,
+                backdrop = backdrop,
                 trailingContent = if (uiState.albums.isNotEmpty()) {
                     {
                         SourceSwitcherPill(
@@ -107,21 +108,7 @@ fun CategoriesScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Surface(
-                    modifier = Modifier.size(72.dp),
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Category,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(32.dp),
-                        )
-                    }
-                }
+                FrostedIcon(Icons.Rounded.Category)
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
                     text = "No categories yet",
@@ -141,11 +128,11 @@ fun CategoriesScreen(
                 columns = GridCells.Fixed(2),
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .hazeSource(backdrop),
                 contentPadding = PaddingValues(
                     start = 14.dp,
                     end = 14.dp,
-                    top = 8.dp,
+                    top = innerPadding.calculateTopPadding() + 8.dp,
                     bottom = 116.dp,
                 ),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -189,16 +176,6 @@ private fun CategoryCard(
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.96f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
-        label = "categoryCardScale",
-    )
 
     val shape = RoundedCornerShape(28.dp)
     val imageRequest = remember(summary.previewWallpaper.thumbnailUrl) {
@@ -213,26 +190,19 @@ private fun CategoryCard(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(if (isHero) 1.75f else 0.94f)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .springPress(interactionSource, pressedScale = 0.96f)
             .clip(shape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                     onClick()
                 },
             ),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-        ),
-        tonalElevation = 2.dp,
+        border = GlassStroke,
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             AsyncImage(
@@ -262,21 +232,16 @@ private fun CategoryCard(
                     ),
             )
 
-            Surface(
+            Text(
+                text = "${summary.count}",
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(12.dp),
-                shape = RoundedCornerShape(28.dp),
-                color = Color.Black.copy(alpha = 0.56f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
-            ) {
-                Text(
-                    text = "${summary.count}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                )
-            }
+                    .padding(12.dp)
+                    .photoBadge(RoundedCornerShape(50))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
 
             Column(
                 modifier = Modifier

@@ -3,9 +3,7 @@ package com.dipti.ariwall.ui.categories
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -28,7 +26,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -52,6 +49,10 @@ import com.dipti.ariwall.ui.components.SearchTriggerPill
 import com.dipti.ariwall.ui.components.SourceSwitcherPill
 import com.dipti.ariwall.ui.components.WallpaperCard
 import com.dipti.ariwall.ui.components.rememberAdaptiveColumnCount
+import com.dipti.ariwall.ui.glass.FrostedIcon
+import com.dipti.ariwall.ui.theme.Motion
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
@@ -73,6 +74,7 @@ fun CategoryDetailScreen(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val backdrop = rememberHazeState()
     val gridState = rememberLazyStaggeredGridState()
     val columns = rememberAdaptiveColumnCount()
     var showSearchModal by remember { mutableStateOf(false) }
@@ -87,6 +89,7 @@ fun CategoryDetailScreen(
                 title = uiState.category.title,
                 countLabel = "${uiState.wallpapers.size}",
                 scrollBehavior = scrollBehavior,
+                backdrop = backdrop,
                 onBackClick = onBackClick,
                 sortRecentFirst = uiState.sortRecentFirst,
                 onToggleSortClick = onToggleSortRecent,
@@ -98,11 +101,11 @@ fun CategoryDetailScreen(
             state = gridState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .hazeSource(backdrop),
             contentPadding = PaddingValues(
                 start = 14.dp,
                 end = 14.dp,
-                top = 4.dp,
+                top = innerPadding.calculateTopPadding() + 4.dp,
                 bottom = 36.dp,
             ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -144,21 +147,7 @@ fun CategoryDetailScreen(
                             .padding(vertical = 64.dp, horizontal = 24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Surface(
-                            modifier = Modifier.size(68.dp),
-                            shape = RoundedCornerShape(24.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.SearchOff,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(30.dp),
-                                )
-                            }
-                        }
+                        FrostedIcon(Icons.Rounded.SearchOff)
                         Spacer(modifier = Modifier.height(14.dp))
                         Text(
                             text = "No matching wallpapers",
@@ -204,6 +193,7 @@ fun CategoryDetailScreen(
                         onThumbnailCached = { key -> onThumbnailCached(wallpaper, key) },
                         sharedTransitionScope = sharedTransitionScope,
                         animatedVisibilityScope = animatedVisibilityScope,
+                        modifier = Modifier.animateItem(placementSpec = Motion.screen),
                     )
                 }
             }

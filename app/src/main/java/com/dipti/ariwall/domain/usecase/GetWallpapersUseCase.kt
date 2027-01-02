@@ -1,11 +1,14 @@
 package com.dipti.ariwall.domain.usecase
 
+import com.dipti.ariwall.domain.model.PhoneFit
 import com.dipti.ariwall.domain.model.ResolutionFilter
 import com.dipti.ariwall.domain.model.Wallpaper
 import com.dipti.ariwall.domain.model.WallpaperCategory
 import com.dipti.ariwall.domain.model.WallpaperFilter
 import com.dipti.ariwall.domain.repository.WallpaperRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 data class WallpaperQuery(
@@ -14,6 +17,8 @@ data class WallpaperQuery(
     val category: WallpaperCategory? = null,
     val resolutionFilter: ResolutionFilter = ResolutionFilter.ALL,
     val sortRecentFirst: Boolean = false,
+    /** Lists wallpapers that suit a tall phone screen before square and landscape ones. */
+    val portraitFirst: Boolean = false,
 )
 
 class GetWallpapersUseCase(
@@ -22,7 +27,7 @@ class GetWallpapersUseCase(
     operator fun invoke(query: WallpaperQuery): Flow<List<Wallpaper>> {
         return repository.observeWallpapers().map { wallpapers ->
             filterAndSearch(wallpapers, query)
-        }
+        }.flowOn(Dispatchers.Default)
     }
 
     operator fun invoke(filter: WallpaperFilter): Flow<List<Wallpaper>> {
@@ -32,6 +37,8 @@ class GetWallpapersUseCase(
     }
 
     companion object {
+        private val WHITESPACE = Regex("\\s+")
+
         fun filterAndSearch(
             wallpapers: List<Wallpaper>,
             query: WallpaperQuery,
@@ -63,7 +70,7 @@ class GetWallpapersUseCase(
             val tokens = query.searchQuery
                 .trim()
                 .lowercase()
-                .split(Regex("\\s+"))
+                .split(WHITESPACE)
                 .filter { it.isNotEmpty() }
 
             val searched = if (tokens.isEmpty()) {
@@ -75,13 +82,18 @@ class GetWallpapersUseCase(
                 }
             }
 
-            return if (query.sortRecentFirst) {
+            val sorted = if (query.sortRecentFirst) {
                 searched.sortedWith(
                     compareByDescending<Wallpaper> { it.latestTimestampMs }
                         .thenBy { it.sortOrder }
                 )
             } else {
                 searched
+            }
+            return if (query.portraitFirst) {
+                PhoneFit.rank(sorted, liftDark = !query.sortRecentFirst)
+            } else {
+                sorted
             }
         }
 

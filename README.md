@@ -46,7 +46,7 @@ Wallpaper apps are often bloated with full-screen ads, forced sign-ins, compress
 
 - **Zero clutter, zero ads, zero tracking** — just a focused gallery designed around Material 3 Expressive motion and True OLED black (`#000000`).
 - **Direct from curated albums** — reads publicly shared Google Photos album links directly, loading lightweight `=w600` thumbnails for fast browsing and fetching untouched `=s0` originals only when you preview, download, apply, or share.
-- **Battery-respectful by design** — no background services, no WorkManager wakeups, and no hidden polling. Sync runs strictly when you refresh or periodically while AriWall is open in the foreground.
+- **Battery-respectful by design** — no permanent background services and no hidden polling. Albums sync when you refresh or while AriWall is open; the only background work is the optional auto-rotation, and only if you switch it on.
 - **Local-first & offline-ready** — Room caches album metadata and your Favorites locally, so the app opens instantaneously every time.
 
 ---
@@ -84,13 +84,16 @@ Wallpaper apps are often bloated with full-screen ads, forced sign-ins, compress
 
 | | Feature | Highlights |
 | :---: | :--- | :--- |
-| 🗂️ | **Multi-Album Concurrent Sync** | Ships with **3 preconfigured Google Photos albums** (~900 unique wallpapers). Follows HTTP redirects (including legacy `goo.gl/photos/...` links), syncs concurrently with `async`/`awaitAll`, isolates per-album failures, and deduplicates across sources by clean `baseUrl`. |
+| 🗂️ | **Multi-Album Concurrent Sync** | Ships with **3 preconfigured Google Photos albums** (~6,900 wallpapers), each read in full. Follows HTTP redirects (including legacy `goo.gl/photos/...` links), syncs concurrently with `async`/`awaitAll`, isolates per-album failures, and deduplicates across sources by clean `baseUrl`. |
 | 🔀 | **Persistent Source Switcher** | Pill-shaped **Source Switcher** (`All Sources` or any individual album) remembered via DataStore across launches and synchronized across Explore, Categories, and Category Detail. |
 | 🧠 | **Smart On-Device Categorization** | Automatically groups wallpapers locally using captions/metadata, dimensions, aspect ratio, resolution, and throttled cached-thumbnail luminance analysis (`AMOLED & Dark`, `4K & Ultra HD`, `Minimal & Abstract`, `Nature & Landscapes`, `Architecture & Urban`, `Space & Sci-Fi`, `Portrait`, `Widescreen & Landscape`, and `General Collection`). |
 | 🔎 | **Instant Search & Resolution Filters** | `150ms` debounced local search across album names, captions, categories, dimensions (`WxH`), orientations, and tags (`4k`, `uhd`, `qhd`, `1440p`, `fhd`, `1080p`, `hd`), combined with resolution chips (`All`, `4K+`, `2K / QHD`, `Full HD`, `Portrait Only`) using AND logic. |
-| 🖼️ | **Original-Quality (`=s0`) Actions** | Apply directly to **Home Screen**, **Lock Screen**, or **Both** with memory-safe `WallpaperManager` decoding; download untouched original bytes via `MediaStore` to `Pictures/AlbumWalls`; share safely via `FileProvider` (`content://` URI). |
+| 🖼️ | **Original-Quality (`=s0`) Actions** | Apply directly to **Home Screen**, **Lock Screen**, or **Both** with memory-safe `WallpaperManager` decoding, or hand over to another app; download untouched original bytes via `MediaStore` to `Pictures/AlbumWalls`; share safely via `FileProvider` (`content://` URI). |
 | ⚡ | **Foreground-Only Auto-Sync** | Driven by `ForegroundAutoSyncController` inside `repeatOnLifecycle(Lifecycle.State.STARTED)`. Checks enabled albums on a configurable interval (`Off` \| `5m` \| `15m` \| `30m` \| `60m`) **only while AriWall is open** and cancels immediately on `ON_STOP`. |
 | 🔋 | **True OLED & Battery Engineering** | Defaults to pure black (`#000000`) with optional Obsidian (`#0C0C0F`) and Android 12+ Dynamic Color (Material You). Uses GPU hardware bitmaps (`allowHardware(true)`), `=w600` grid thumbnails, fast-scroll shimmer throttling, and `Semaphore(2)` disk-cache-only palette checks. |
+| 🔁 | **Auto-Rotation That Learns** | Changes the wallpaper every 15 minutes to 7 days, even in Doze and offline thanks to wallpapers downloaded in advance. Learns your taste from what you set, favorite, save and skip — stored only on your phone, and resettable any time. |
+| 🧊 | **Glass Interface & Haptics** | Live backdrop blur (Android 12+), spring-based motion and distinct haptic feedback across the app. |
+| 📱 | **Portrait First** | Feed, search and categories lead with tall, AMOLED-friendly wallpapers; landscape stays one chip away. |
 | 🛡️ | **Expressive Identity & Launcher Icon** | Adaptive Android launcher icon with transparent-exterior Android 13+ monochrome themed layer featuring the stylized geometric **"A"** mountain emblem and glowing horizon orb. |
 
 ---
@@ -98,8 +101,8 @@ Wallpaper apps are often bloated with full-screen ads, forced sign-ins, compress
 ## 📦 Download & Installation
 
 <p align="left">
-  <a href="https://github.com/Dipti926/AriWall/releases/download/v1.3.0/AriWall-v1.3.0-release.apk">
-    <img src="https://img.shields.io/badge/Download_APK-v1.3.0_(Release)-7EE8FA?style=for-the-badge&logo=android&logoColor=0C0C0F&labelColor=16161D" alt="Download AriWall v1.3.0 Release APK" />
+  <a href="https://github.com/Dipti926/AriWall/releases/download/v2.2.0/AriWall-v2.2.0.apk">
+    <img src="https://img.shields.io/badge/Download_APK-v2.2.0-7EE8FA?style=for-the-badge&logo=android&logoColor=0C0C0F&labelColor=16161D" alt="Download AriWall v2.2.0 APK" />
   </a>
   <a href="https://github.com/Dipti926/AriWall/releases">
     <img src="https://img.shields.io/badge/All_Releases-Changelog-F4F4F6?style=for-the-badge&logo=github&logoColor=white&labelColor=16161D" alt="All Releases" />
@@ -127,6 +130,9 @@ AriWall targets modern Scoped Storage (`minSdk = 29`, `targetSdk = 35`) and requ
 | :--- | :--- |
 | `android.permission.INTERNET` | Fetch shared Google Photos album pages and stream wallpaper images directly. |
 | `android.permission.SET_WALLPAPER` | Apply chosen wallpapers to Home Screen, Lock Screen, or Both via `WallpaperManager`. |
+| `android.permission.RECEIVE_BOOT_COMPLETED` | Resume auto-rotation after a restart. |
+| `android.permission.ACCESS_NETWORK_STATE` | Respect the Wi-Fi-only setting for auto-rotation downloads. |
+| `android.permission.REQUEST_INSTALL_PACKAGES` | Install updates you start from Settings. |
 
 Sharing uses `androidx.core.content.FileProvider` (`${applicationId}.fileprovider`) with temporary read grants — never exposing raw `file://` URIs.
 
@@ -134,7 +140,7 @@ Sharing uses `androidx.core.content.FileProvider` (`${applicationId}.fileprovide
 
 ## 🏗️ Architecture & Tech Stack
 
-AriWall follows a clean **MVVM + Use Cases** structure under `com.dipti.ariwall` (`data/`, `domain/`, `ui/`, `di/`) backed by **Room v3** (`MIGRATION_1_2` and `MIGRATION_2_3`), **DataStore Preferences**, and dedicated thumbnail/original **Coil 3** caching policies.
+AriWall follows a clean **MVVM + Use Cases** structure under `com.dipti.ariwall` (`data/`, `domain/`, `ui/`, `di/`) backed by **Room** (schema v5, with migrations from every earlier version), **DataStore Preferences**, and dedicated thumbnail/original **Coil 3** caching policies.
 
 | Layer | Technology | Version |
 | :--- | :--- | :--- |
@@ -145,6 +151,8 @@ AriWall follows a clean **MVVM + Use Cases** structure under `com.dipti.ariwall`
 | **Preferences** | AndroidX DataStore | `1.1.7` |
 | **Networking** | OkHttp | `4.12.0` |
 | **Image Loading** | Coil 3 (`coil-compose`, `coil-network-okhttp`) | `3.2.0` |
+| **Backdrop Blur** | [Haze](https://github.com/chrisbanes/haze) | `1.6.10` |
+| **Background Work** | WorkManager + AlarmManager | `2.10.1` |
 | **Concurrency** | Kotlinx Coroutines Android | `1.10.2` |
 | **Build Tooling** | Android Gradle Plugin | `8.9.2` |
 
@@ -202,7 +210,7 @@ Please read and respect the following principles when using or contributing to A
 
 1. **Personal, Non-Commercial Use Only:** AriWall is developed strictly as a personal-use utility for discovering and setting wallpapers on your own Android device. Do **not** redistribute, repackage, sell, or monetize artwork fetched through the app.
 2. **Ownership & No Re-Hosting:** **AriWall does not host, mirror, upload, or claim ownership** of any image displayed inside the application. All wallpapers remain the intellectual property of their original creators and the curators of the linked publicly shared Google Photos albums. The app functions solely as a client-side viewer and loader.
-3. **Responsible Sync & Bandwidth Etiquette:** To avoid placing unnecessary load on Google Photos endpoints, AriWall fetches compressed `=w600` thumbnails for browsing, downloads `=s0` originals only on explicit user action, caches results locally in Room/Coil, and never polls in the background when closed.
+3. **Responsible Sync & Bandwidth Etiquette:** To avoid placing unnecessary load on Google Photos endpoints, AriWall fetches compressed `=w600` thumbnails for browsing, downloads `=s0` originals only on explicit user action, caches results locally in Room/Coil, and never polls albums in the background. Auto-rotation, if enabled, downloads only the next few wallpapers.
 4. **Independent Project / Trademarks:** AriWall is an independent personal project and is **not affiliated with, endorsed by, or sponsored by Google LLC** or Google Photos. All product names, logos, and trademarks belong to their respective owners.
 5. **Attribution Updates & Removal Requests:** If you are an album curator or original artist and would like your credit updated, a link changed, or your album/content removed from AriWall's default preconfigured sources, please open an issue at **[github.com/Dipti926/AriWall/issues](https://github.com/Dipti926/AriWall/issues)** and it will be addressed promptly.
 
@@ -226,5 +234,5 @@ Please read and respect the following principles when using or contributing to A
 ---
 
 <p align="center">
-  <sub>Crafted with Kotlin, Jetpack Compose &amp; Material 3 Expressive • <a href="https://github.com/Dipti926/AriWall/releases/latest">Download v1.3.0</a> • <a href="CHANGELOG.md">Changelog</a></sub>
+  <sub>Crafted with Kotlin, Jetpack Compose &amp; Material 3 Expressive • <a href="https://github.com/Dipti926/AriWall/releases/latest">Download v2.2.0</a> • <a href="CHANGELOG.md">Changelog</a></sub>
 </p>

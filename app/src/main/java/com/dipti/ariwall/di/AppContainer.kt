@@ -21,6 +21,10 @@ import com.dipti.ariwall.data.remote.providers.UnsplashProvider
 import com.dipti.ariwall.data.remote.providers.WallhavenProvider
 import com.dipti.ariwall.data.remote.providers.WallpaperProvider
 import com.dipti.ariwall.data.sync.ForegroundAutoSyncController
+import com.dipti.ariwall.data.sync.RotationQueue
+import com.dipti.ariwall.data.sync.WallpaperRotationEngine
+import com.dipti.ariwall.data.taste.TasteRepository
+import com.dipti.ariwall.data.taste.WallpaperFeedback
 import com.dipti.ariwall.domain.model.WallpaperSource
 import com.dipti.ariwall.domain.repository.WallpaperRepository
 import com.dipti.ariwall.domain.usecase.ApplyWallpaperUseCase
@@ -30,10 +34,10 @@ import com.dipti.ariwall.domain.usecase.GetWallpapersUseCase
 import com.dipti.ariwall.domain.usecase.ShareWallpaperUseCase
 import com.dipti.ariwall.domain.usecase.SyncAlbumUseCase
 import com.dipti.ariwall.domain.usecase.ToggleFavoriteUseCase
-import kotlinx.coroutines.flow.map
-import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.map
+import okhttp3.OkHttpClient
 
 class AppContainer(context: Context) {
 
@@ -135,8 +139,38 @@ class AppContainer(context: Context) {
 
     val thumbnailPaletteAnalyzer: ThumbnailPaletteAnalyzer by lazy {
         ThumbnailPaletteAnalyzer(
+            appContext = appContext,
             thumbnailImageLoader = imageLoaderFactory.thumbnailImageLoader,
             wallpaperRepository = wallpaperRepository,
+        )
+    }
+
+    val tasteRepository: TasteRepository by lazy {
+        TasteRepository(
+            dao = database.tasteDao(),
+            isLearningEnabled = { userPreferencesRepository.getCurrentSettings().learnTasteEnabled },
+        )
+    }
+
+    val wallpaperFeedback: WallpaperFeedback by lazy {
+        WallpaperFeedback(
+            context = appContext,
+            preferences = userPreferencesRepository,
+            wallpaperRepository = wallpaperRepository,
+            tasteRepository = tasteRepository,
+        )
+    }
+
+    val wallpaperRotationEngine: WallpaperRotationEngine by lazy {
+        WallpaperRotationEngine(
+            preferences = userPreferencesRepository,
+            wallpaperRepository = wallpaperRepository,
+            tasteRepository = tasteRepository,
+            originalImageCache = originalImageCache,
+            analyzer = thumbnailPaletteAnalyzer,
+            applyWallpaper = applyWallpaperUseCase,
+            queue = RotationQueue(File(appContext.noBackupFilesDir, "auto_rotate")),
+            isPhone = appContext.resources.configuration.smallestScreenWidthDp < 600,
         )
     }
 
@@ -166,7 +200,9 @@ class AppContainer(context: Context) {
 
     val syncAlbumUseCase: SyncAlbumUseCase by lazy { SyncAlbumUseCase(wallpaperRepository) }
     val getWallpapersUseCase: GetWallpapersUseCase by lazy { GetWallpapersUseCase(wallpaperRepository) }
-    val toggleFavoriteUseCase: ToggleFavoriteUseCase by lazy { ToggleFavoriteUseCase(wallpaperRepository) }
+    val toggleFavoriteUseCase: ToggleFavoriteUseCase by lazy { 
+        ToggleFavoriteUseCase(wallpaperRepository, onToggled = { wallpaperFeedback.onFavoriteToggled(it) })
+    }
     val applyWallpaperUseCase: ApplyWallpaperUseCase by lazy { ApplyWallpaperUseCase(wallpaperApplier) }
     val downloadWallpaperUseCase: DownloadWallpaperUseCase by lazy { DownloadWallpaperUseCase(mediaStoreSaver) }
     val shareWallpaperUseCase: ShareWallpaperUseCase by lazy { ShareWallpaperUseCase(wallpaperShareHelper) }

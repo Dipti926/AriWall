@@ -3,9 +3,7 @@ package com.dipti.ariwall.ui.favorites
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -16,14 +14,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -38,6 +33,10 @@ import com.dipti.ariwall.domain.model.Wallpaper
 import com.dipti.ariwall.ui.components.ExpressiveTopBar
 import com.dipti.ariwall.ui.components.WallpaperCard
 import com.dipti.ariwall.ui.components.rememberAdaptiveColumnCount
+import com.dipti.ariwall.ui.glass.FrostedIcon
+import com.dipti.ariwall.ui.theme.Motion
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
@@ -51,6 +50,7 @@ fun FavoritesScreen(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val backdrop = rememberHazeState()
 
     Scaffold(
         modifier = Modifier
@@ -62,6 +62,7 @@ fun FavoritesScreen(
                 title = "Favorites",
                 countLabel = if (favorites.isNotEmpty()) "${favorites.size} saved" else null,
                 scrollBehavior = scrollBehavior,
+                backdrop = backdrop,
             )
         },
     ) { innerPadding ->
@@ -75,24 +76,7 @@ fun FavoritesScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Surface(
-                    modifier = Modifier.size(76.dp),
-                    shape = RoundedCornerShape(26.dp),
-                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
-                    border = BorderStroke(
-                        1.dp,
-                        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f),
-                    ),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Favorite,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(34.dp),
-                        )
-                    }
-                }
+                FrostedIcon(Icons.Rounded.Favorite, tint = MaterialTheme.colorScheme.tertiary)
                 Spacer(modifier = Modifier.height(18.dp))
                 Text(
                     text = "No favorites yet",
@@ -113,11 +97,11 @@ fun FavoritesScreen(
                 columns = StaggeredGridCells.Fixed(columns),
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .hazeSource(backdrop),
                 contentPadding = PaddingValues(
                     start = 14.dp,
                     end = 14.dp,
-                    top = 6.dp,
+                    top = innerPadding.calculateTopPadding() + 6.dp,
                     bottom = 116.dp,
                 ),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -135,6 +119,7 @@ fun FavoritesScreen(
                         onExpiredLink = onExpiredLink,
                         sharedTransitionScope = sharedTransitionScope,
                         animatedVisibilityScope = animatedVisibilityScope,
+                        modifier = Modifier.animateItem(placementSpec = Motion.screen),
                     )
                 }
             }

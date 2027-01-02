@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.dipti.ariwall.data.cache.OriginalImageCache
 import com.dipti.ariwall.data.remote.UnifiedWallpaperRepository
+import com.dipti.ariwall.data.taste.WallpaperFeedback
 import com.dipti.ariwall.domain.model.ExpiredImageUrlException
 import com.dipti.ariwall.domain.model.OriginalImageInfo
 import com.dipti.ariwall.domain.model.Wallpaper
@@ -24,14 +25,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** Lets the screen pair a message with matching haptic feedback. */
+enum class MessageTone { NEUTRAL, SUCCESS, ERROR }
+
 sealed interface PreviewEvent {
     data class ShowMessage(
         val message: String,
+        val tone: MessageTone = MessageTone.NEUTRAL,
         val actionLabel: String? = null,
         val galleryUriString: String? = null,
     ) : PreviewEvent
 
-    data class LaunchShareIntent(val intent: Intent) : PreviewEvent
+    data class LaunchIntent(val intent: Intent) : PreviewEvent
 }
 
 data class PreviewUiState(
@@ -56,6 +61,7 @@ class PreviewViewModel(
     private val applyWallpaperUseCase: ApplyWallpaperUseCase,
     private val downloadWallpaperUseCase: DownloadWallpaperUseCase,
     private val shareWallpaperUseCase: ShareWallpaperUseCase,
+    private val wallpaperFeedback: WallpaperFeedback,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PreviewUiState())
@@ -176,16 +182,41 @@ class PreviewViewModel(
                 .onSuccess {
                     _uiState.value.wallpaper?.let { wall ->
                         viewModelScope.launch { unifiedWallpaperRepository.triggerDownloadIfNeeded(wall) }
+                        viewModelScope.launch { wallpaperFeedback.onSetManually(wall) }
                     }
                     _uiState.update {
                         it.copy(isApplying = false, applyingTarget = null, showSetSheet = false)
                     }
-                    _events.emit(PreviewEvent.ShowMessage("Wallpaper set on ${target.label}!"))
+                    _events.emit(PreviewEvent.ShowMessage("Wallpaper set on ${target.label}!", MessageTone.SUCCESS))
                 }
                 .onFailure { error ->
                     _uiState.update { it.copy(isApplying = false, applyingTarget = null) }
                     _events.emit(
-                        PreviewEvent.ShowMessage(error.message ?: "Failed to apply wallpaper.")
+                        PreviewEvent.ShowMessage(error.message ?: "Failed to apply wallpaper.", MessageTone.ERROR)
+                    )
+                }
+        }
+    }
+
+    fun setWithAnotherApp() {
+        val info = _uiState.value.originalInfo ?: return
+        val wallpaper = _uiState.value.wallpaper ?: return
+        if (_uiState.value.isApplying) return
+
+        viewModelScope.launch {
+            shareWallpaperUseCase.setWithAnotherApp(info.file, wallpaper.id, info.mimeType)
+                .onSuccess { chooserIntent ->
+                    _uiState.update { it.copy(showSetSheet = false) }
+                    _events.emit(PreviewEvent.LaunchIntent(chooserIntent))
+                    unifiedWallpaperRepository.triggerDownloadIfNeeded(wallpaper)
+                    wallpaperFeedback.onSetManually(wallpaper)
+                }
+                .onFailure { error ->
+                    _events.emit(
+                        PreviewEvent.ShowMessage(
+                            error.message ?: "Could not hand the wallpaper to another app.",
+                            MessageTone.ERROR,
+                        )
                     )
                 }
         }
@@ -211,10 +242,12 @@ class PreviewViewModel(
             )
                 .onSuccess { savedUri ->
                     viewModelScope.launch { unifiedWallpaperRepository.triggerDownloadIfNeeded(wallpaper) }
+                    viewModelScope.launch { wallpaperFeedback.onDownloaded(wallpaper) }
                     _uiState.update { it.copy(isDownloading = false) }
                     _events.emit(
                         PreviewEvent.ShowMessage(
                             message = "Saved to Pictures/AlbumWalls",
+                            tone = MessageTone.SUCCESS,
                             actionLabel = "Open",
                             galleryUriString = savedUri,
                         )
@@ -223,7 +256,7 @@ class PreviewViewModel(
                 .onFailure { error ->
                     _uiState.update { it.copy(isDownloading = false) }
                     _events.emit(
-                        PreviewEvent.ShowMessage(error.message ?: "Download failed.")
+                        PreviewEvent.ShowMessage(error.message ?: "Download failed.", MessageTone.ERROR)
                     )
                 }
         }
@@ -249,12 +282,13 @@ class PreviewViewModel(
             )
                 .onSuccess { chooserIntent ->
                     _uiState.update { it.copy(isSharing = false) }
-                    _events.emit(PreviewEvent.LaunchShareIntent(chooserIntent))
+                    _events.emit(PreviewEvent.LaunchIntent(chooserIntent))
+                    wallpaperFeedback.onShared(wallpaper)
                 }
                 .onFailure { error ->
                     _uiState.update { it.copy(isSharing = false) }
                     _events.emit(
-                        PreviewEvent.ShowMessage(error.message ?: "Unable to share wallpaper.")
+                        PreviewEvent.ShowMessage(error.message ?: "Unable to share wallpaper.", MessageTone.ERROR)
                     )
                 }
         }
@@ -275,6 +309,7 @@ class PreviewViewModel(
         private val applyWallpaperUseCase: ApplyWallpaperUseCase,
         private val downloadWallpaperUseCase: DownloadWallpaperUseCase,
         private val shareWallpaperUseCase: ShareWallpaperUseCase,
+    private val wallpaperFeedback: WallpaperFeedback,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -287,6 +322,7 @@ class PreviewViewModel(
                 applyWallpaperUseCase = applyWallpaperUseCase,
                 downloadWallpaperUseCase = downloadWallpaperUseCase,
                 shareWallpaperUseCase = shareWallpaperUseCase,
+                wallpaperFeedback = wallpaperFeedback,
             ) as T
         }
     }

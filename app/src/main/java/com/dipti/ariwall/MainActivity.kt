@@ -15,6 +15,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.dipti.ariwall.domain.model.UserSettings
 import com.dipti.ariwall.ui.navigation.AriWallNavHost
 import com.dipti.ariwall.ui.theme.AriWallTheme
+import com.dipti.ariwall.ui.theme.ProvideHaptics
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -45,10 +46,12 @@ class MainActivity : ComponentActivity() {
                 dynamicColor = settings.dynamicColorEnabled,
                 trueOledDark = settings.trueOledDarkEnabled,
             ) {
-                AriWallNavHost(
-                    container = container,
-                    trueOledDark = settings.trueOledDarkEnabled,
-                )
+                ProvideHaptics {
+                    AriWallNavHost(
+                        container = container,
+                        trueOledDark = settings.trueOledDarkEnabled,
+                    )
+                }
             }
         }
     }

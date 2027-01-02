@@ -1,6 +1,8 @@
 package com.dipti.ariwall.ui.settings
 
+import android.content.Intent
 import android.os.Build
+import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
@@ -37,7 +39,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -54,7 +55,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,20 +65,29 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.dipti.ariwall.BuildConfig
 import com.dipti.ariwall.data.remote.AppReleaseInfo
 import com.dipti.ariwall.domain.model.AutoRotateSource
+import com.dipti.ariwall.domain.model.RotationSchedule
 import com.dipti.ariwall.domain.model.UserSettings
 import com.dipti.ariwall.domain.model.WallpaperAlbum
 import com.dipti.ariwall.domain.model.WallpaperCategory
 import com.dipti.ariwall.domain.model.WallpaperSource
 import com.dipti.ariwall.domain.model.WallpaperTarget
 import com.dipti.ariwall.ui.components.ExpressiveTopBar
+import com.dipti.ariwall.ui.glass.FrostedPanel
+import com.dipti.ariwall.ui.glass.GlassChip
+import com.dipti.ariwall.ui.glass.GlassDialog
+import com.dipti.ariwall.ui.theme.toggle
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -109,8 +118,12 @@ fun SettingsScreen(
     onInstallUpdateClick: (AppReleaseInfo) -> Unit,
     onClearCacheClick: () -> Unit,
     onScreenVisible: () -> Unit,
+    onToggleLearnTaste: (Boolean) -> Unit,
+    onResetTaste: () -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val backdrop = rememberHazeState()
+    val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
@@ -118,8 +131,10 @@ fun SettingsScreen(
     var editingAlbum by remember { mutableStateOf<WallpaperAlbum?>(null) }
     var showCustomHoursDialog by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    // Also runs when coming back from the system's battery settings.
+    LifecycleResumeEffect(Unit) {
         onScreenVisible()
+        onPauseOrDispose { }
     }
 
     Scaffold(
@@ -132,17 +147,18 @@ fun SettingsScreen(
                 title = "Settings",
                 countLabel = "v${BuildConfig.VERSION_NAME}",
                 scrollBehavior = scrollBehavior,
+                backdrop = backdrop,
             )
         },
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .hazeSource(backdrop),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = 8.dp,
+                top = innerPadding.calculateTopPadding() + 8.dp,
                 bottom = 120.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -176,7 +192,7 @@ fun SettingsScreen(
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(18.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = Color.White.copy(alpha = 0.05f),
                                 border = BorderStroke(
                                     1.dp,
                                     MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
@@ -206,7 +222,7 @@ fun SettingsScreen(
                                     Switch(
                                         checked = isEnabled,
                                         onCheckedChange = { enabled ->
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            haptics.toggle(enabled)
                                             onToggleSourceEnabled(source, enabled)
                                         },
                                     )
@@ -296,7 +312,7 @@ fun SettingsScreen(
                             AlbumRowCard(
                                 album = album,
                                 onToggleEnabled = { enabled ->
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    haptics.toggle(enabled)
                                     onToggleAlbumEnabled(album.id, enabled)
                                 },
                                 onEditClick = { editingAlbum = album },
@@ -433,39 +449,11 @@ fun SettingsScreen(
                         UserSettings.SYNC_INTERVAL_OPTIONS_MINUTES.forEach { minutes ->
                             val selected = uiState.foregroundSyncIntervalMinutes == minutes
                             val label = if (minutes == 0) "Off" else "${minutes}m"
-                            Surface(
-                                shape = RoundedCornerShape(28.dp),
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerLow
-                                },
-                                contentColor = if (selected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                border = BorderStroke(
-                                    width = 1.dp,
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                                    } else {
-                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                                    },
-                                ),
-                                onClick = {
-                                    if (!selected) {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onForegroundSyncIntervalChange(minutes)
-                                    }
-                                },
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-                                )
-                            }
+                            GlassChip(
+                                label = label,
+                                selected = selected,
+                                onClick = { onForegroundSyncIntervalChange(minutes) },
+                            )
                         }
                     }
 
@@ -526,7 +514,7 @@ fun SettingsScreen(
                         Switch(
                             checked = uiState.dynamicColorEnabled && supportsDynamicColor,
                             onCheckedChange = { enabled ->
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.toggle(enabled)
                                 onToggleDynamicColor(enabled)
                             },
                             enabled = supportsDynamicColor,
@@ -563,7 +551,7 @@ fun SettingsScreen(
                         Switch(
                             checked = uiState.trueOledDarkEnabled,
                             onCheckedChange = { enabled ->
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.toggle(enabled)
                                 onToggleTrueOledDark(enabled)
                             },
                         )
@@ -580,7 +568,7 @@ fun SettingsScreen(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        color = Color.White.copy(alpha = 0.05f),
                         border = BorderStroke(
                             1.dp,
                             MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
@@ -601,7 +589,7 @@ fun SettingsScreen(
                 SettingsGroupCard(
                     icon = Icons.Rounded.AutoMode,
                     title = "Auto-Rotate Wallpaper",
-                    subtitle = "Battery-friendly WorkManager schedule (no foreground service or wake locks)",
+                    subtitle = "Changes on schedule, even offline: the next wallpapers are downloaded ahead of time",
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -620,7 +608,7 @@ fun SettingsScreen(
                             )
                             Text(
                                 text = if (uiState.autoRotateEnabled) {
-                                    "Every ${uiState.autoRotateIntervalHours}h • ${uiState.autoRotateTarget.label}"
+                                    "Every ${RotationSchedule.formatInterval(uiState.autoRotateIntervalMinutes)} • ${uiState.autoRotateTarget.label}"
                                 } else {
                                     "Off • manual wallpaper changes only"
                                 },
@@ -631,7 +619,7 @@ fun SettingsScreen(
                         Switch(
                             checked = uiState.autoRotateEnabled,
                             onCheckedChange = { enabled ->
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.toggle(enabled)
                                 onToggleAutoRotate(enabled)
                             },
                         )
@@ -651,20 +639,21 @@ fun SettingsScreen(
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        UserSettings.AUTO_ROTATE_INTERVAL_OPTIONS_HOURS.forEach { hours ->
-                            val selected = uiState.autoRotateIntervalHours == hours
-                            OptionPillChip(
-                                label = "${hours}h",
-                                selected = selected,
-                                onClick = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onAutoRotateIntervalChange(hours)
-                                },
+                        UserSettings.AUTO_ROTATE_INTERVAL_OPTIONS_MINUTES.forEach { minutes ->
+                            GlassChip(
+                                label = RotationSchedule.formatInterval(minutes),
+                                selected = uiState.autoRotateIntervalMinutes == minutes,
+                                onClick = { onAutoRotateIntervalChange(minutes) },
                             )
                         }
-                        val isCustom = uiState.autoRotateIntervalHours !in UserSettings.AUTO_ROTATE_INTERVAL_OPTIONS_HOURS
-                        OptionPillChip(
-                            label = if (isCustom) "${uiState.autoRotateIntervalHours}h (Custom)" else "Custom",
+                        val isCustom =
+                            uiState.autoRotateIntervalMinutes !in UserSettings.AUTO_ROTATE_INTERVAL_OPTIONS_MINUTES
+                        GlassChip(
+                            label = if (isCustom) {
+                                "${RotationSchedule.formatInterval(uiState.autoRotateIntervalMinutes)} (Custom)"
+                            } else {
+                                "Custom"
+                            },
                             selected = isCustom,
                             onClick = { showCustomHoursDialog = true },
                         )
@@ -679,15 +668,16 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         WallpaperTarget.entries.forEach { target ->
-                            OptionPillChip(
+                            GlassChip(
                                 label = target.label,
                                 selected = uiState.autoRotateTarget == target,
                                 onClick = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onAutoRotateTargetChange(target)
                                 },
                             )
@@ -710,7 +700,7 @@ fun SettingsScreen(
                     ) {
                         AutoRotateSource.entries.forEach { source ->
                             val selected = uiState.autoRotateSource == source
-                            OptionPillChip(
+                            GlassChip(
                                 label = source.label,
                                 selected = selected,
                                 onClick = {
@@ -734,7 +724,7 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             uiState.albums.forEach { album ->
-                                OptionPillChip(
+                                GlassChip(
                                     label = album.name,
                                     selected = uiState.autoRotateSourceId == album.id,
                                     onClick = { onAutoRotateSourceChange(AutoRotateSource.ALBUM, album.id) },
@@ -752,7 +742,7 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             WallpaperCategory.entries.forEach { category ->
-                                OptionPillChip(
+                                GlassChip(
                                     label = category.title,
                                     selected = uiState.autoRotateSourceId == category.id,
                                     onClick = { onAutoRotateSourceChange(AutoRotateSource.CATEGORY, category.id) },
@@ -790,7 +780,10 @@ fun SettingsScreen(
                         }
                         Switch(
                             checked = uiState.autoRotateAllowMetered,
-                            onCheckedChange = onToggleAutoRotateAllowMetered,
+                            onCheckedChange = { enabled ->
+                                haptics.toggle(enabled)
+                                onToggleAutoRotateAllowMetered(enabled)
+                            },
                         )
                     }
 
@@ -801,11 +794,90 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        val lastLabel = remember(uiState.autoRotateLastRotatedAtMs) {
-                            uiState.autoRotateLastRotatedAtMs?.let {
-                                val fmt = SimpleDateFormat("MMM d, h:mm a", Locale.getDefault())
-                                "Last rotated: ${fmt.format(Date(it))}"
-                            } ?: "Not rotated yet"
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
+                        ) {
+                            Text(
+                                text = "Learn My Taste",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = when {
+                                    !uiState.learnTasteEnabled -> "Off • wallpapers are picked at random"
+                                    uiState.learnedLikes.isNotEmpty() ->
+                                        "You seem to like: ${uiState.learnedLikes.joinToString(", ")}"
+                                    else -> "Learns from what you set, favorite, save and skip. Stays on this phone."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = uiState.learnTasteEnabled,
+                            onCheckedChange = { enabled ->
+                                haptics.toggle(enabled)
+                                onToggleLearnTaste(enabled)
+                            },
+                        )
+                    }
+                    AnimatedVisibility(visible = uiState.hasLearnedTaste) {
+                        TextButton(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onResetTaste()
+                            },
+                        ) {
+                            Text("Forget what was learned")
+                        }
+                    }
+
+                    AnimatedVisibility(visible = uiState.autoRotateEnabled && !uiState.isBatteryUnrestricted) {
+                        Column(modifier = Modifier.padding(top = 12.dp)) {
+                            Text(
+                                text = "Android is limiting AriWall in the background, which can delay changes. " +
+                                    "For the best timing, allow unrestricted battery use.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            GlassChip(
+                                label = "Open battery settings",
+                                selected = false,
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        val lastLabel = remember(
+                            uiState.autoRotateLastRotatedAtMs,
+                            uiState.autoRotateNextDueAtMs,
+                            uiState.autoRotateEnabled,
+                        ) {
+                            val fmt = SimpleDateFormat("MMM d, h:mm a", Locale.getDefault())
+                            val last = uiState.autoRotateLastRotatedAtMs
+                                ?.let { "Last change: ${fmt.format(Date(it))}" }
+                                ?: "Not changed yet"
+                            val next = uiState.autoRotateNextDueAtMs
+                                ?.takeIf { uiState.autoRotateEnabled }
+                                ?.let { "\nNext: around ${fmt.format(Date(it))}" }
+                                .orEmpty()
+                            last + next
                         }
                         Text(
                             text = lastLabel,
@@ -867,7 +939,7 @@ fun SettingsScreen(
                         Switch(
                             checked = uiState.dohEnabled,
                             onCheckedChange = { enabled ->
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.toggle(enabled)
                                 onToggleDoh(enabled)
                             },
                         )
@@ -897,7 +969,7 @@ fun SettingsScreen(
                         )
                         Button(
                             onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                                 onCheckForUpdatesClick()
                             },
                             enabled = !uiState.isCheckingUpdate,
@@ -1010,12 +1082,10 @@ fun SettingsScreen(
     }
 
     if (showCustomHoursDialog) {
-        var input by remember { mutableStateOf(uiState.autoRotateIntervalHours.toString()) }
-        AlertDialog(
-            onDismissRequest = { showCustomHoursDialog = false },
-            shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            title = { Text("Custom Rotation Interval") },
+        var input by remember { mutableStateOf((uiState.autoRotateIntervalMinutes / 60).coerceAtLeast(1).toString()) }
+        GlassDialog(
+            onDismiss = { showCustomHoursDialog = false },
+            title = "Custom Rotation Interval",
             text = {
                 OutlinedTextField(
                     value = input,
@@ -1031,7 +1101,7 @@ fun SettingsScreen(
                 Button(
                     onClick = {
                         val parsed = input.toIntOrNull()?.coerceIn(1, 168) ?: 24
-                        onAutoRotateIntervalChange(parsed)
+                        onAutoRotateIntervalChange(parsed * 60)
                         showCustomHoursDialog = false
                     },
                     shape = RoundedCornerShape(24.dp),
@@ -1048,11 +1118,9 @@ fun SettingsScreen(
     }
 
     uiState.availableUpdate?.let { release ->
-        AlertDialog(
-            onDismissRequest = onDismissUpdateDialog,
-            shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            title = { Text("Update Available • ${release.tagName}") },
+        GlassDialog(
+            onDismiss = onDismissUpdateDialog,
+            title = "Update Available • ${release.tagName}",
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -1102,7 +1170,7 @@ private fun AlbumRowCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = Color.White.copy(alpha = 0.05f),
         border = BorderStroke(
             width = 1.dp,
             color = if (!album.lastError.isNullOrBlank()) {
@@ -1210,16 +1278,9 @@ private fun AlbumEditorDialog(
     var name by remember { mutableStateOf(initialName) }
     var url by remember { mutableStateOf(initialUrl) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        title = {
-            Text(
-                text = dialogTitle,
-                style = MaterialTheme.typography.titleLarge,
-            )
-        },
+    GlassDialog(
+        onDismiss = onDismiss,
+        title = dialogTitle,
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
@@ -1260,59 +1321,13 @@ private fun AlbumEditorDialog(
 }
 
 @Composable
-private fun OptionPillChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        },
-        contentColor = if (selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (selected) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.48f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
-            },
-        ),
-        onClick = onClick,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-        )
-    }
-}
-
-@Composable
 private fun SettingsGroupCard(
     icon: ImageVector,
     title: String,
     subtitle: String,
     content: @Composable () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
-        ),
-        tonalElevation = 2.dp,
-    ) {
+    FrostedPanel(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
