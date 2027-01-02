@@ -33,7 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Auto-rotation not starting at the chosen interval.** It used to wait until Wi-Fi, battery level and Android's background scheduler all lined up. Now:
-  - an alarm triggers the change on time, even while the phone is dozing, with a second periodic check as a safety net;
+  - an alarm triggers the change even while the phone is dozing, with a second periodic check as a safety net. To save battery, Android may still run it somewhat later than the exact minute;
   - upcoming wallpapers are downloaded in advance, so the change itself works offline;
   - missed changes are caught up after a reboot, app update or force-stop;
   - setting a wallpaper yourself restarts the interval.
