@@ -23,18 +23,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dipti.ariwall.ui.glass.GlassIconButton
+import com.dipti.ariwall.ui.glass.GlassInputScale
 import com.dipti.ariwall.ui.glass.GlassWeight
 import com.dipti.ariwall.ui.glass.frosted
 import com.dipti.ariwall.ui.glass.glassStyle
-import dev.chrisbanes.haze.HazeProgressive
+import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 
 /**
- * Large title bar that turns into blurred glass as content scrolls beneath it. The blur fades out
- * towards the lower edge, so there is no hard line between bar and content.
+ * Large title bar that turns into blurred glass as content scrolls beneath it. On devices
+ * without blur support the bar becomes nearly opaque instead, so the title stays readable.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalHazeApi::class)
 @Composable
 fun ExpressiveTopBar(
     title: String,
@@ -53,7 +54,7 @@ fun ExpressiveTopBar(
     LargeTopAppBar(
         modifier = Modifier.hazeEffect(state = backdrop, style = glassStyle(GlassWeight.REGULAR)) {
             alpha = scrollBehavior.state.collapsedFraction
-            progressive = HazeProgressive.verticalGradient(startIntensity = 1f, endIntensity = 0.15f)
+            inputScale = GlassInputScale
         },
         navigationIcon = {
             if (onBackClick != null) {

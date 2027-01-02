@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -54,6 +55,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.dipti.ariwall.ui.theme.Motion
 import com.dipti.ariwall.ui.theme.ProvideHaptics
+import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -92,6 +95,10 @@ fun glassStyle(weight: GlassWeight): HazeStyle {
     )
 }
 
+/** Blurring a third of the pixels looks the same once blurred, and costs the GPU far less. */
+@OptIn(ExperimentalHazeApi::class)
+val GlassInputScale: HazeInputScale = HazeInputScale.Fixed(0.33f)
+
 /** Light catching the rim: brightest along the top edge, as if lit from above. */
 private val GlassRim = Brush.verticalGradient(
     0f to Color.White.copy(alpha = 0.34f),
@@ -100,6 +107,7 @@ private val GlassRim = Brush.verticalGradient(
 )
 
 /** Real backdrop blur. Use for surfaces that float above scrolling content or photos. */
+@OptIn(ExperimentalHazeApi::class)
 @Composable
 fun Modifier.glass(
     shape: Shape,
@@ -108,7 +116,7 @@ fun Modifier.glass(
 ): Modifier {
     val style = glassStyle(weight)
     val surface = if (backdrop != null) {
-        clip(shape).hazeEffect(state = backdrop, style = style)
+        clip(shape).hazeEffect(state = backdrop, style = style) { inputScale = GlassInputScale }
     } else {
         clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = weight.fallbackTint))
     }
@@ -300,6 +308,8 @@ fun GlassSheet(
         scrimColor = Color.Black.copy(alpha = 0.34f),
         tonalElevation = 0.dp,
         dragHandle = null,
+        // The glass runs to the very bottom; content pads itself around the system bars.
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
     ) {
         ProvideHaptics {
             Column(
