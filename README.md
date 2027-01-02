@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/Dipti926/AriWall/releases/latest"><img src="https://img.shields.io/github/v/release/Dipti926/AriWall?style=for-the-badge&label=Download&logo=android&logoColor=white&color=C8B6FF&labelColor=1A1A20" alt="Download the latest release" /></a>
-  <a href="https://dipti926.github.io/AriWall/"><img src="https://img.shields.io/badge/Website-7EE8FA?style=for-the-badge&logo=githubpages&logoColor=white&labelColor=1A1A20" alt="Website" /></a>
+  <a href="https://dipti926.github.io/AriWall/"><img src="https://img.shields.io/badge/Website-Open-7EE8FA?style=for-the-badge&logo=githubpages&logoColor=white&labelColor=1A1A20" alt="Website" /></a>
   <a href="https://github.com/Dipti926/AriWall/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/Dipti926/AriWall/release.yml?style=for-the-badge&label=Build&labelColor=1A1A20" alt="Release build status" /></a>
   <img src="https://img.shields.io/badge/Android-10%2B-FFB3D9?style=for-the-badge&labelColor=1A1A20" alt="Android 10 or newer" />
 </p>
