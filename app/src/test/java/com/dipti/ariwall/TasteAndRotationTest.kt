@@ -6,6 +6,7 @@ import com.dipti.ariwall.data.local.TasteWeightEntity
 import com.dipti.ariwall.data.sync.RotationQueue
 import com.dipti.ariwall.data.taste.TasteRepository
 import com.dipti.ariwall.domain.model.RotationSchedule
+import com.dipti.ariwall.domain.taste.TasteFeatures
 import com.dipti.ariwall.domain.taste.TasteProfile
 import com.dipti.ariwall.domain.taste.TasteSignal
 import com.dipti.ariwall.domain.taste.TastefulPicker
@@ -74,6 +75,14 @@ class TasteAndRotationTest {
         val similar = wallpaper("other", albumId = "a2", darkness = 0.8f, color = "#2040d0")
         assertTrue(profile.score(similar) > profile.score(brightRed))
         assertEquals(setOf("Dark", "Blue"), profile.topLikes(4).toSet())
+    }
+
+    @Test
+    fun internalPhotoNamesAreNotLearnedAsWords() {
+        fun words(title: String) =
+            TasteFeatures.of(wallpaper("x", title = title)).filter { it.startsWith("word:") }
+        assertEquals(emptyList<String>(), words("iHbJfa-ICHQ_2x"))
+        assertEquals(listOf("word:misty", "word:forest"), words("Misty forest"))
     }
 
     @Test

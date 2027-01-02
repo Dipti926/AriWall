@@ -4,6 +4,7 @@ import com.dipti.ariwall.domain.model.ColorBucket
 import com.dipti.ariwall.domain.model.PhoneFit
 import com.dipti.ariwall.domain.model.Wallpaper
 import com.dipti.ariwall.domain.model.WallpaperCategory
+import com.dipti.ariwall.domain.model.WallpaperSource
 import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.pow
@@ -51,7 +52,7 @@ object TasteFeatures {
         ColorBucket.fromHex(wallpaper.dominantColorHex)?.let { add("color:${it.name.lowercase()}") }
         wallpaper.categories.filter { it !in SHAPE_CATEGORIES }.forEach { add("category:${it.id}") }
         wallpaper.authorName?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }?.let { add("author:$it") }
-        "${wallpaper.title} ${wallpaper.folderCategory.orEmpty()}"
+        "${meaningfulTitle(wallpaper)} ${wallpaper.folderCategory.orEmpty()}"
             .lowercase()
             .split(WORD_BREAK)
             .filter { it.length >= 4 && it !in STOP_WORDS }
@@ -59,6 +60,12 @@ object TasteFeatures {
             .take(MAX_WORDS)
             .forEach { add("word:$it") }
     }
+
+    /** Google Photos often supplies an internal token instead of a caption; real captions have spaces. */
+    private fun meaningfulTitle(wallpaper: Wallpaper): String =
+        wallpaper.title.takeUnless {
+            wallpaper.source == WallpaperSource.GOOGLE_PHOTOS && ' ' !in it.trim()
+        }.orEmpty()
 
     private fun toneOf(darkness: Float): String? = when {
         darkness < 0f -> null
